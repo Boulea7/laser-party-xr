@@ -1,0 +1,42 @@
+# macOS / editor
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Go relay build artifacts
+/laser-party-relay
+/relay/laser-party-relay
+/relay/bin/
+*.exe
+*.test
+*.out
+coverage.txt
+
+# Node (node --test has no deps in v1, but keep the guard)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local secrets / environment
+.env
+.env.*
+*.local
+certs/
+*.pem
+*.key
+
+# Logs and runtime data
+*.log
+logs/
+/tmp/
+
+# OS trash
+.Trash-*
