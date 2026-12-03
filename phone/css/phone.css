@@ -237,8 +237,8 @@ button { touch-action: manipulation; }
 }
 .advanced summary {
   font-size: 13px; color: var(--ink-soft); font-weight: 600;
-  cursor: pointer; padding: 6px 2px; list-style: none;
-  display: flex; align-items: center; gap: 6px;
+  cursor: pointer; padding: 10px 2px; min-height: 44px;
+  list-style: none; display: flex; align-items: center; gap: 6px;
 }
 .advanced summary::-webkit-details-marker { display: none; }
 .advanced-chevron { display: inline-flex; width: 14px; height: 14px; color: var(--ink-faint); transition: transform .2s ease; }

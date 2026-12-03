@@ -20,8 +20,13 @@ test('points extraction handles ASCII and full-width plus signs', () => {
 test('aggregated label uses the requested "擦弹 ×3 +270" shape', () => {
   assert.equal(formatFloatRow('擦弹', 1, 90), '擦弹 +90');
   assert.equal(formatFloatRow('擦弹', 3, 270), '擦弹 ×3 +270');
-  assert.equal(formatFloatRow('极限擦弹！', 2, 210), '极限擦弹！ ×2 +210');
+  // Terminal punctuation carries its own side bearing: no extra space before ×.
+  assert.equal(formatFloatRow('极限擦弹！', 2, 210), '极限擦弹！×2 +210');
+  assert.equal(formatFloatRow('极限擦弹？', 2, 210), '极限擦弹？×2 +210');
+  assert.equal(formatFloatRow('CLOSE CALL!', 2, 210), 'CLOSE CALL!×2 +210');
+  // Punctuation in the middle / a trailing digit still uses the normal space.
   assert.equal(formatFloatRow('9 连击！倍率 ×2.0', 2, 0), '9 连击！倍率 ×2.0 ×2');
+  assert.equal(formatFloatRow('Combo! x2', 2, 0), 'Combo! x2 ×2');
 });
 
 test('same-kind bursts inside the merge window aggregate counts and points', () => {

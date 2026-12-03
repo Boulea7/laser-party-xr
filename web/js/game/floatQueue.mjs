@@ -29,10 +29,16 @@ export function stripPoints(text) {
 
 // Compact aggregated label: "擦弹 ×3 +270"; a lone event keeps its original
 // shape ("擦弹 +90"). Non-point rows (e.g. combo milestones) only get a count.
+// A base ending in a terminal CJK/ASCII exclamation or question mark already
+// carries its own side bearing; the usual ASCII space before the count would
+// leave an awkward gap ("极限擦弹！ ×2"), so the separator is omitted then.
+const COUNT_SEP_RE = /[！!？?]$/;
+
 export function formatFloatRow(label, count, points) {
   const base = String(label ?? '').trim();
   if (count > 1) {
-    return points > 0 ? `${base} ×${count} +${points}` : `${base} ×${count}`;
+    const sep = COUNT_SEP_RE.test(base) ? '' : ' ';
+    return points > 0 ? `${base}${sep}×${count} +${points}` : `${base}${sep}×${count}`;
   }
   return points > 0 ? `${base} +${points}` : base;
 }

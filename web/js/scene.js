@@ -19,6 +19,8 @@ const EYE_HEIGHT = 1.55; // desktop neutral eye height (metres)
 const TAU = Math.PI * 2;
 const DASH_ON = 0.12; // telegraph ghost dash length (m)
 const DASH_OFF = 0.08; // telegraph ghost gap (m)
+// Shared empty endpoint list for idle frames (avoids a fresh [] per frame).
+const NO_EMITTER_POINTS = [];
 
 const C_RED = new THREE.Color(COLORS.laserRed);
 const C_AMBER = new THREE.Color(COLORS.laserAmber);
@@ -58,6 +60,14 @@ export class LaserScene {
       coreR: 0.014, glowR: 0.03, haloR: 0.058, halo2R: 0.115, intensity: 1,
       color: new THREE.Color(),
     }));
+    // Scratch beam style reused by styleFor() on the per-frame path: it is
+    // overwritten in place and every field is copied into a pooled item by
+    // addItem() before the next beam, so no style object/Color is allocated
+    // per source segment at 72/90 Hz.
+    this._beamStyle = {
+      color: new THREE.Color(),
+      coreR: 0, glowR: 0, haloR: 0, halo2R: 0, intensity: 0,
+    };
     this._emitterMap = new Map();
     this._emitterCore = null;
     this._emitterRing = null;
@@ -407,7 +417,7 @@ export class LaserScene {
       this.setIdleVisible(false);
     } else {
       this.setIdleVisible(true);
-      this._writeEmitters([], 'idle', 1);
+      this._writeEmitters(NO_EMITTER_POINTS, 'idle', 1);
     }
     this._writeBeamInstances(count);
     this._updateProxies(view?.pose, view);
@@ -429,34 +439,50 @@ export class LaserScene {
     const slowPulse = 0.5 + 0.5 * Math.sin(this.time * 4.2);
     const slow = !!view?.slowmoActive;
     this._emitterMap.clear();
-    const styleColor = this._styleColor || (this._styleColor = new THREE.Color());
+    const style = this._beamStyle;
 
     const styleFor = (b) => {
       const warn = b.lethal === false;
       if (phase === 'telegraph') {
         // Warning phase: amber dashed ghosts, low brightness and thin glow —
         // clearly distinct from the solid full-bright active beams.
-        return { color: C_AMBER, coreR: 0.008, glowR: 0.018, haloR: 0.036, halo2R: 0.068, intensity: 0.34 + 0.26 * pulse };
+        style.color.copy(C_AMBER);
+        style.coreR = 0.008; style.glowR = 0.018;
+        style.haloR = 0.036; style.halo2R = 0.068;
+        style.intensity = 0.34 + 0.26 * pulse;
+        return style;
       }
       if (warn) {
-        return { color: toneColor(b.tone), coreR: 0.01, glowR: 0.022, haloR: 0.044, halo2R: 0.08, intensity: 0.55 + 0.35 * pulse };
+        style.color.copy(toneColor(b.tone));
+        style.coreR = 0.01; style.glowR = 0.022;
+        style.haloR = 0.044; style.halo2R = 0.08;
+        style.intensity = 0.55 + 0.35 * pulse;
+        return style;
       }
       if (phase === 'grace') {
-        styleColor.copy(C_RED).lerp(C_AMBER, 1 - graceK);
-        return {
-          color: styleColor, coreR: 0.012 + 0.004 * graceK,
-          glowR: 0.026 + 0.012 * graceK, haloR: 0.05 + 0.018 * graceK, halo2R: 0.09 + 0.03 * graceK,
-          intensity: 0.55 + 0.45 * graceK + 0.08 * pulse,
-        };
+        style.color.copy(C_RED).lerp(C_AMBER, 1 - graceK);
+        style.coreR = 0.012 + 0.004 * graceK;
+        style.glowR = 0.026 + 0.012 * graceK;
+        style.haloR = 0.05 + 0.018 * graceK;
+        style.halo2R = 0.09 + 0.03 * graceK;
+        style.intensity = 0.55 + 0.45 * graceK + 0.08 * pulse;
+        return style;
       }
       const col = toneColor(b.tone);
       if (slow && b.tone !== 'amber' && b.tone !== 'cyan') {
         // Slow-motion: beams shift toward cyan and breathe on the slower pulse
         // with a slightly wider halo, so the time warp reads at a glance.
-        styleColor.copy(col).lerp(C_CYAN, 0.6);
-        return { color: styleColor, coreR: 0.014, glowR: 0.034, haloR: 0.066, halo2R: 0.125, intensity: 0.95 + 0.05 * slowPulse };
+        style.color.copy(col).lerp(C_CYAN, 0.6);
+        style.coreR = 0.014; style.glowR = 0.034;
+        style.haloR = 0.066; style.halo2R = 0.125;
+        style.intensity = 0.95 + 0.05 * slowPulse;
+        return style;
       }
-      return { color: col, coreR: 0.014, glowR: 0.03, haloR: 0.058, halo2R: 0.115, intensity: 0.92 + 0.08 * pulse };
+      style.color.copy(col);
+      style.coreR = 0.014; style.glowR = 0.03;
+      style.haloR = 0.058; style.halo2R = 0.115;
+      style.intensity = 0.92 + 0.08 * pulse;
+      return style;
     };
 
     const addItem = (ax, ay, bx, by, s) => {
@@ -468,8 +494,14 @@ export class LaserScene {
       it.color.copy(s.color);
     };
     const addEndpoint = (x, y) => {
-      // 5 cm quantization dedupes shared grid junctions.
-      const key = `${Math.round(x * 20)},${Math.round(y * 20)}`;
+      // 5 cm quantization dedupes shared grid junctions. Pack the integer
+      // quantized pair into one numeric key (biased stride packing is
+      // collision-free for coordinates within +/-204 m, far beyond the
+      // metre-scale laser field) instead of allocating a template string per
+      // endpoint on every frame.
+      const qx = Math.round(x * 20);
+      const qy = Math.round(y * 20);
+      const key = (qx + 4096) * 8192 + (qy + 4096);
       if (!this._emitterMap.has(key)) this._emitterMap.set(key, { x, y });
     };
 
@@ -537,7 +569,9 @@ export class LaserScene {
       }
     }
 
-    this._writeEmitters([...this._emitterMap.values()], phase, pulse);
+    // Pass the Map iterator directly: _writeEmitters iterates it, so no
+    // per-frame [...map.values()] array is allocated.
+    this._writeEmitters(this._emitterMap.values(), phase, pulse);
     return n;
   }
 
@@ -589,22 +623,25 @@ export class LaserScene {
     const core = this._emitterCore;
     const ring = this._emitterRing;
     if (!core || !ring) return;
-    const n = Math.min(points.length, MAX_EMITTERS);
     const pos = this._instPos || (this._instPos = new THREE.Vector3());
     const quat = this._instQuat || (this._instQuat = new THREE.Quaternion());
     const scl = this._instScale || (this._instScale = new THREE.Vector3());
     const mat = this._instMat || (this._instMat = new THREE.Matrix4());
     const ringColor = phase === 'telegraph' ? C_AMBER : C_RED;
-    for (let i = 0; i < n; i++) {
-      const p = points[i];
+    let n = 0;
+    // Accepts both arrays (idle path) and the emitter Map's value iterator
+    // (active path) without materializing a temporary array.
+    for (const p of points) {
+      if (n >= MAX_EMITTERS) break;
       pos.set(p.x, p.y, 0.02);
       quat.identity();
       mat.compose(pos, quat, scl.setScalar(1));
-      core.setMatrixAt(i, mat);
+      core.setMatrixAt(n, mat);
       const rs = 1 + (phase === 'telegraph' ? 0.18 * pulse : 0.06 * pulse);
       mat.compose(pos, quat, scl.setScalar(rs));
-      ring.setMatrixAt(i, mat);
-      ring.setColorAt(i, ringColor);
+      ring.setMatrixAt(n, mat);
+      ring.setColorAt(n, ringColor);
+      n += 1;
     }
     core.count = n;
     ring.count = n;

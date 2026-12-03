@@ -144,7 +144,7 @@ MR 模式把虚拟激光墙放在校准中立姿态前方 2 m。进入 XR 前请
 - **three.js r174**（[MIT](https://github.com/mrdoob/three.js/blob/r174/LICENSE)），vendored 于 [`web/vendor/`](web/vendor/)，许可证见 `web/vendor/LICENSE-three.txt`。
 - **gorilla/websocket v1.5.3**（BSD-2-Clause）与 **skip2/go-qrcode**（MIT），Go 依赖与许可证见 [`relay/go.mod`](relay/go.mod)、[`relay/THIRD_PARTY_LICENSES.md`](relay/THIRD_PARTY_LICENSES.md) 与 [`relay/licenses/`](relay/licenses/)。
 - **CC0-1.0 音效**：来自本机 CC0 音频库 `pico-asset-library/audio`（`manifest.json` 登记来源），经 `scripts/sync-audio.mjs` 同步到 `web/audio/cues/`；每首的原始来源 URL 与许可证见 [`web/audio/CREDITS.json`](web/audio/CREDITS.json) 与 [`docs/AUDIO_CREDITS.md`](docs/AUDIO_CREDITS.md)。
-- 游戏设计、代码、界面与 SVG 图标为 Laser Party 原创，代码以 MIT 发布。
+- 游戏设计与代码为 Laser Party 原创，代码以 MIT 发布；界面内联 SVG 图标以原创线条画为主，部分字形改编自 Feather Icons（MIT）与 Lucide（ISC），完整来源清单与许可证全文见 [`assets/ASSET_CREDITS.md`](assets/ASSET_CREDITS.md) 与 [`assets/licenses/`](assets/licenses/)。
 
 ## 路线图 / Roadmap
 

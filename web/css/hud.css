@@ -403,9 +403,12 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .float-layer { position: absolute; inset: 0; overflow: hidden; }
 /* Bounded queue under the top-center HUD column: at most 3 fixed-spacing
    rows that fade in place; rapid same-kind bursts are merged by the
-   FloatQueue policy in ui.js. Each row is a soft white glass plate with
+   FloatQueue policy in ui.js. Each row is a near-opaque white plate with
    deep category text so it stays readable over both the white studio and
-   the saturated red beams (no hard black stroke). */
+   the saturated red beams (no hard black stroke). No backdrop-filter: the
+   layer sits over the 72/90 Hz WebGL canvas and filtering up to three
+   animated plates would force repeated background resampling on the XR
+   compositor for zero readability gain at 94% opacity. */
 .float-stack {
   position: absolute; top: clamp(196px, 27vh, 268px); left: 50%;
   transform: translateX(-50%);
@@ -418,14 +421,12 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
   display: inline-flex; align-items: center; gap: 10px;
   padding: 9px 22px; border-radius: 999px; white-space: nowrap;
   max-width: 100%;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.95);
   color: var(--ink);
   box-shadow: 0 14px 34px -12px rgba(31, 41, 55, 0.45),
     0 3px 10px -4px rgba(31, 41, 55, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(12px) saturate(1.5);
-  -webkit-backdrop-filter: blur(12px) saturate(1.5);
   animation: float-row-in .22s var(--ease-spring) both;
 }
 /* Category dot with a soft halo (decorative; the text carries the meaning). */
