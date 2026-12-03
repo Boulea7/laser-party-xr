@@ -52,6 +52,28 @@ function shieldSvg(lost = false, breaking = false) {
     <path d="M12 1.5 21 5v7.2c0 5.6-3.8 9.6-9 12.3-5.2-2.7-9-6.7-9-12.3V5l9-3.5Z"/></svg>`;
 }
 
+// Simple self-drawn line icons for the event-feed category markers. They use
+// currentColor so each feed kind can tint them; reaction entries keep their
+// emoji glyph because the emoji itself is the reaction payload (protocol
+// ids clap/gasp/fire/tada/heart/cheer), not a chrome icon.
+const FEED_ICON = {
+  dot: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>`,
+  chat: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>`,
+  hash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>`,
+  rocket: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09Z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2Z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`,
+  warn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><line x1="12" y1="9" x2="12" y2="13.5"/><circle cx="12" cy="17" r="0.7" fill="currentColor" stroke="none"/></svg>`,
+  wave: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 14c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 20c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></svg>`,
+  burst: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3L12 3Z"/><path d="M19 14.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2Z"/></svg>`,
+  sparkle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l1.7 4.8L18.5 10.5l-4.8 1.7L12 17l-1.7-4.8L5.5 10.5l4.8-1.7L12 4Z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2Z"/></svg>`,
+  bolt: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>`,
+  flame: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5Z"/></svg>`,
+  checkCircle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>`,
+  hourglass: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12"/><path d="M6 21h12"/><path d="M7 3c0 5 10 6 10 9s-10 4-10 9"/><path d="M17 3c0 5-10 6-10 9s10 4 10 9"/></svg>`,
+  flag: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="21" x2="5" y2="4"/><path d="M5 4h13l-2.5 4L18 12H5"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`,
+  chevronRight: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`,
+};
+
 function clockTime(ms) {
   const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
@@ -110,7 +132,7 @@ export function renderJoin(ctx) {
     </div>
     <form class="glass-card join-card" data-form="join" novalidate>
       <div class="qr-badge" data-bind="qr-badge" ${hasToken ? '' : 'hidden'}>
-        <span class="qr-check">✓</span><span>${esc(t('phone.qrDetected'))}</span>
+        <span class="qr-check" aria-hidden="true">${FEED_ICON.check}</span><span>${esc(t('phone.qrDetected'))}</span>
       </div>
       <label class="field">
         <span class="field-label">${esc(t('phone.codeLabel'))}</span>
@@ -129,7 +151,7 @@ export function renderJoin(ctx) {
           placeholder="${esc(t('phone.namePlaceholder'))}" value="${esc(store.session.name || ctx.defaultName || '')}">
       </label>
       <details class="advanced">
-        <summary>${esc(t('phone.relayLabel'))}</summary>
+        <summary><span class="advanced-chevron" aria-hidden="true">${FEED_ICON.chevronRight}</span>${esc(t('phone.relayLabel'))}</summary>
         <input class="input" name="relay" data-bind="relay-input" placeholder="127.0.0.1:8080"
           value="${esc(store.session.relay || '')}" autocomplete="off" spellcheck="false">
       </details>
@@ -626,43 +648,56 @@ export function renderEnd(ctx, kind) {
 // ---- feed fragments ------------------------------------------------------
 
 export function feedItemHtml(entry, t) {
-  let icon = '•';
+  let icon = FEED_ICON.dot;
+  let iconKind = 'icon-default';
   let text = '';
   let kindClass = '';
   if (entry.type === 'chat') {
-    icon = '💬'; kindClass = 'kind-chat';
+    icon = FEED_ICON.chat;
+    iconKind = 'icon-chat';
+    kindClass = 'kind-chat';
     text = t('ev.chat', { name: entry.name, text: entry.text });
   } else if (entry.type === 'reaction') {
-    icon = REACTION_GLYPHS[entry.emoji] || '🎉'; kindClass = 'kind-reaction';
+    // The reaction glyph is the event payload (also rendered big on the
+    // headset); it is content, not a chrome icon.
+    icon = REACTION_GLYPHS[entry.emoji] || '🎉';
+    kindClass = 'kind-reaction';
     text = t('ev.reaction', { name: entry.name, emoji: '' }).replace(/\s+$/, '');
   } else if (entry.type === 'round-start') {
-    icon = '🎬'; kindClass = 'kind-combo';
+    icon = SVG.clapper;
+    iconKind = 'icon-combo';
+    kindClass = 'kind-combo';
     text = t('cd.ready');
   } else {
     const p = entry;
     switch (p.kind) {
-      case 'count': icon = '🔢'; kindClass = 'kind-combo'; text = t('ev.count', { n: p.n }); break;
-      case 'go': icon = '🚀'; kindClass = 'kind-good'; text = t('ev.go'); break;
-      case 'warn': icon = '⚠️'; kindClass = 'kind-warn'; text = t('ev.warn', { pattern: t.patternName(p.patternId) || p.nameZh || '' }); break;
-      case 'wave': icon = '🌊'; text = t('ev.wave', { n: p.waveIndex, pattern: t.patternName(p.patternId) }); break;
+      case 'count': icon = FEED_ICON.hash; iconKind = 'icon-combo'; kindClass = 'kind-combo'; text = t('ev.count', { n: p.n }); break;
+      case 'go': icon = FEED_ICON.rocket; iconKind = 'icon-good'; kindClass = 'kind-good'; text = t('ev.go'); break;
+      case 'warn': icon = FEED_ICON.warn; iconKind = 'icon-warn'; kindClass = 'kind-warn'; text = t('ev.warn', { pattern: t.patternName(p.patternId) || p.nameZh || '' }); break;
+      case 'wave': icon = FEED_ICON.wave; iconKind = 'icon-default'; text = t('ev.wave', { n: p.waveIndex, pattern: t.patternName(p.patternId) }); break;
       case 'hit': {
-        icon = '💥'; kindClass = 'kind-hit';
+        icon = FEED_ICON.burst; iconKind = 'icon-hit'; kindClass = 'kind-hit';
         const key = p.collider === 'handL' ? 'ev.hit.handL' : p.collider === 'handR' ? 'ev.hit.handR' : 'ev.hit.head';
         text = t(key);
         break;
       }
-      case 'near': icon = '✨'; kindClass = 'kind-good'; text = t('ev.near', { n: p.points }); break;
-      case 'close': icon = '⚡'; kindClass = 'kind-good'; text = t('ev.close', { n: p.points }); break;
-      case 'combo': icon = '🔥'; kindClass = 'kind-combo'; text = t('ev.combo', { c: p.combo, m: p.mult }); break;
-      case 'wave-clear': icon = '✅'; kindClass = 'kind-good'; text = t('ev.waveClear', { n: p.waveIndex, points: p.points }); break;
-      case 'slowmo': icon = '⏳'; kindClass = 'kind-combo'; text = t('ev.slowmo', { n: p.chargesLeft }); break;
-      case 'round-end': icon = '🏁'; kindClass = p.reason === 'shields' ? 'kind-hit' : 'kind-good'; text = p.reason === 'shields' ? t('ev.roundEndShields') : t('ev.roundEndComplete'); break;
-      case 'summary': icon = '🏆'; kindClass = 'kind-summary'; text = t('sum.title'); break;
-      default: icon = '•'; text = p.kind || '';
+      case 'near': icon = FEED_ICON.sparkle; iconKind = 'icon-good'; kindClass = 'kind-good'; text = t('ev.near', { n: p.points }); break;
+      case 'close': icon = FEED_ICON.bolt; iconKind = 'icon-good'; kindClass = 'kind-good'; text = t('ev.close', { n: p.points }); break;
+      case 'combo': icon = FEED_ICON.flame; iconKind = 'icon-combo'; kindClass = 'kind-combo'; text = t('ev.combo', { c: p.combo, m: p.mult }); break;
+      case 'wave-clear': icon = FEED_ICON.checkCircle; iconKind = 'icon-good'; kindClass = 'kind-good'; text = t('ev.waveClear', { n: p.waveIndex, points: p.points }); break;
+      case 'slowmo': icon = FEED_ICON.hourglass; iconKind = 'icon-combo'; kindClass = 'kind-combo'; text = t('ev.slowmo', { n: p.chargesLeft }); break;
+      case 'round-end':
+        icon = FEED_ICON.flag;
+        iconKind = p.reason === 'shields' ? 'icon-hit' : 'icon-good';
+        kindClass = p.reason === 'shields' ? 'kind-hit' : 'kind-good';
+        text = p.reason === 'shields' ? t('ev.roundEndShields') : t('ev.roundEndComplete');
+        break;
+      case 'summary': icon = SVG.trophy; iconKind = 'icon-summary'; kindClass = 'kind-summary'; text = t('sum.title'); break;
+      default: icon = FEED_ICON.dot; text = p.kind || '';
     }
   }
   return `<li class="feed-item ${kindClass}">
-    <span class="feed-icon">${icon}</span>
+    <span class="feed-icon ${iconKind}">${icon}</span>
     <span class="feed-text">${esc(text)}</span>
     <span class="feed-time">${feedTime(entry.at)}</span>
   </li>`;
@@ -738,7 +773,7 @@ export function renderOverlay(ctx) {
           </div>
           <div class="modal-body">
             ${steps.map((s, i) => `<div class="howto-step"><span class="howto-num">${i + 1}</span><p>${esc(s)}</p></div>`).join('')}
-            <div class="howto-safety">⚠️ ${esc(t('howto.safety'))}</div>
+            <div class="howto-safety"><span class="howto-safety-icon" aria-hidden="true">${FEED_ICON.warn}</span><span>${esc(t('howto.safety'))}</span></div>
             <button class="btn btn-primary btn-block" type="button" data-action="close-modal">${esc(t('common.confirm'))}</button>
           </div>
         </div>

@@ -5,8 +5,9 @@
 // The whole laser wall is built inside `planeGroup`, whose local XY axes are
 // the dodge axes (u = plane-right, v = up) and whose local +Z points back at
 // the player. A calibrated PlaneFrame (logic/collision.mjs) orients the group
-// in world/XR space. Beams are instanced thin cylinders with a bright core and
-// two additive glow layers — at most a few draw calls for the whole grid.
+// in world/XR space. Beams are instanced cylinders: a white-hot core plus a
+// saturated core and three normal-blended soft glow layers (bloom-lite) —
+// five draw calls for the whole grid, safe at 72/90 Hz.
 
 import * as THREE from '../vendor/three.module.min.js';
 import { FIELD, COLORS } from '../logic/constants.mjs';
@@ -54,7 +55,7 @@ export class LaserScene {
     // Reused per-frame beam item slots (no per-beam object/Color churn).
     this._beamItemPool = Array.from({ length: MAX_INSTANCES }, () => ({
       ax: 0, ay: 0, bx: 0, by: 0,
-      coreR: 0.014, glowR: 0.05, haloR: 0.1, intensity: 1,
+      coreR: 0.014, glowR: 0.03, haloR: 0.058, halo2R: 0.115, intensity: 1,
       color: new THREE.Color(),
     }));
     this._emitterMap = new Map();
@@ -193,21 +194,24 @@ export class LaserScene {
 
   _buildBeamPool() {
     const cyl = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
-    // Light-background bloom-lite: normal-blended soft layers with tuned alpha
-    // plus a thin white-hot core (additive glow clamps to invisible on the
-    // near-white studio — review R1#2).
+    // Bloom-lite stacked tubes tuned for the near-white MR studio: a
+    // white-hot center, a saturated core and three soft layers with growing
+    // radius and falling alpha. Normal blending (additive red clamps to
+    // invisible over the white background) still reads as a luminous beam;
+    // the widest layer costs one extra instanced draw call for the whole grid.
     const layers = [
-      { radius: 0.006, opacity: 0.95, additive: false, order: 7, white: true },  // white-hot core
-      { radius: 0.014, opacity: 0.95, additive: false, order: 6 },               // colored core
-      { radius: 0.05, opacity: 0.24, additive: false, order: 5 },               // soft glow
-      { radius: 0.105, opacity: 0.1, additive: false, order: 4 },                // wide halo
+      { radius: 0.0055, opacity: 1.0, order: 8, white: true },  // white-hot core
+      { radius: 0.013, opacity: 0.98, order: 7 },               // saturated colored core
+      { radius: 0.028, opacity: 0.42, order: 6 },                // inner glow
+      { radius: 0.058, opacity: 0.17, order: 5 },               // mid glow
+      { radius: 0.115, opacity: 0.06, order: 4 },               // wide outer halo
     ];
     for (const layer of layers) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
         opacity: layer.opacity,
-        blending: layer.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+        blending: THREE.NormalBlending,
         depthWrite: false,
         toneMapped: false,
       });
@@ -419,7 +423,10 @@ export class LaserScene {
     const phase = wv.rtPhase;
     const t = wv.phaseT || 0;
     const graceK = phase === 'grace' ? Math.max(0, Math.min(1, t / Math.max(0.01, wv.graceSec))) : 1;
+    // All breathing stays inside the GDD <= 2 Hz comfort budget: the normal
+    // pulse is ~1.43 Hz (time*9 rad/s), slow-mo uses a slower ~0.67 Hz.
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 9);
+    const slowPulse = 0.5 + 0.5 * Math.sin(this.time * 4.2);
     const slow = !!view?.slowmoActive;
     this._emitterMap.clear();
     const styleColor = this._styleColor || (this._styleColor = new THREE.Color());
@@ -427,32 +434,37 @@ export class LaserScene {
     const styleFor = (b) => {
       const warn = b.lethal === false;
       if (phase === 'telegraph') {
-        return { color: C_AMBER, coreR: 0.008, glowR: 0.028, haloR: 0.06, intensity: 0.3 + 0.22 * pulse };
+        // Warning phase: amber dashed ghosts, low brightness and thin glow —
+        // clearly distinct from the solid full-bright active beams.
+        return { color: C_AMBER, coreR: 0.008, glowR: 0.018, haloR: 0.036, halo2R: 0.068, intensity: 0.34 + 0.26 * pulse };
       }
       if (warn) {
-        return { color: toneColor(b.tone), coreR: 0.01, glowR: 0.034, haloR: 0.07, intensity: 0.55 + 0.35 * pulse };
+        return { color: toneColor(b.tone), coreR: 0.01, glowR: 0.022, haloR: 0.044, halo2R: 0.08, intensity: 0.55 + 0.35 * pulse };
       }
       if (phase === 'grace') {
         styleColor.copy(C_RED).lerp(C_AMBER, 1 - graceK);
         return {
           color: styleColor, coreR: 0.012 + 0.004 * graceK,
-          glowR: 0.04 + 0.02 * graceK, haloR: 0.08 + 0.03 * graceK,
+          glowR: 0.026 + 0.012 * graceK, haloR: 0.05 + 0.018 * graceK, halo2R: 0.09 + 0.03 * graceK,
           intensity: 0.55 + 0.45 * graceK + 0.08 * pulse,
         };
       }
       const col = toneColor(b.tone);
       if (slow && b.tone !== 'amber' && b.tone !== 'cyan') {
-        styleColor.copy(col).lerp(C_CYAN, 0.45);
-        return { color: styleColor, coreR: 0.014, glowR: 0.052, haloR: 0.105, intensity: 0.92 + 0.08 * pulse };
+        // Slow-motion: beams shift toward cyan and breathe on the slower pulse
+        // with a slightly wider halo, so the time warp reads at a glance.
+        styleColor.copy(col).lerp(C_CYAN, 0.6);
+        return { color: styleColor, coreR: 0.014, glowR: 0.034, haloR: 0.066, halo2R: 0.125, intensity: 0.95 + 0.05 * slowPulse };
       }
-      return { color: col, coreR: 0.014, glowR: 0.05, haloR: 0.1, intensity: 0.92 + 0.08 * pulse };
+      return { color: col, coreR: 0.014, glowR: 0.03, haloR: 0.058, halo2R: 0.115, intensity: 0.92 + 0.08 * pulse };
     };
 
     const addItem = (ax, ay, bx, by, s) => {
       if (n >= MAX_INSTANCES) return;
       const it = pool[n++];
       it.ax = ax; it.ay = ay; it.bx = bx; it.by = by;
-      it.coreR = s.coreR; it.glowR = s.glowR; it.haloR = s.haloR; it.intensity = s.intensity;
+      it.coreR = s.coreR; it.glowR = s.glowR; it.haloR = s.haloR; it.halo2R = s.halo2R;
+      it.intensity = s.intensity;
       it.color.copy(s.color);
     };
     const addEndpoint = (x, y) => {
@@ -530,7 +542,7 @@ export class LaserScene {
   }
 
   _writeBeamInstances(n) {
-    const [whiteCore, core, glow, halo] = this._beamMeshes;
+    const [whiteCore, core, glow, halo, outer] = this._beamMeshes;
     const items = this._beamItemPool;
     const pos = this._instPos || (this._instPos = new THREE.Vector3());
     const quat = this._instQuat || (this._instQuat = new THREE.Quaternion());
@@ -547,7 +559,7 @@ export class LaserScene {
       euler.set(0, 0, rot);
       quat.setFromEuler(euler);
       const sy = len < 1e-5 ? 0.0001 : len;
-      mat.compose(pos, quat, scl.set(0.006, sy, 0.006));
+      mat.compose(pos, quat, scl.set(0.0055, sy, 0.0055));
       whiteCore.setMatrixAt(i, mat);
       mat.compose(pos, quat, scl.set(it.coreR, sy, it.coreR));
       core.setMatrixAt(i, mat);
@@ -557,10 +569,14 @@ export class LaserScene {
       scl.set(it.haloR, sy, it.haloR);
       mat.compose(pos, quat, scl);
       halo.setMatrixAt(i, mat);
+      scl.set(it.halo2R, sy, it.halo2R);
+      mat.compose(pos, quat, scl);
+      outer.setMatrixAt(i, mat);
       this._tmpColor.copy(it.color).multiplyScalar(Math.min(1.6, it.intensity));
       core.setColorAt(i, this._tmpColor);
       glow.setColorAt(i, this._tmpColor);
       halo.setColorAt(i, this._tmpColor);
+      outer.setColorAt(i, this._tmpColor);
     }
     for (const mesh of this._beamMeshes) {
       mesh.count = n;

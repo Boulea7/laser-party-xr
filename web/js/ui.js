@@ -6,6 +6,7 @@
 
 import { t, patternLabel, applyDom, getLang, onLang } from './i18n.js';
 import { COLORS } from '../logic/constants.mjs';
+import { FloatQueue, FLOAT_LIFE_MS, FLOAT_FADE_MS } from './game/floatQueue.mjs';
 
 export const REACTION_GLYPHS = {
   clap: '👏', gasp: '😮', fire: '🔥', tada: '🎉', heart: '❤️', cheer: '📣',
@@ -29,6 +30,9 @@ const ICON = {
   trophy: `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4a3 3 0 0 0 3 4"/><path d="M17 6h3a3 3 0 0 1-3 4"/></svg>`,
   arrowRight: `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="12" x2="20" y2="12"/><polyline points="14 6 20 12 14 18"/></svg>`,
   share: `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.7" x2="15.4" y2="6.3"/><line x1="8.6" y1="13.3" x2="15.4" y2="17.7"/></svg>`,
+  chevronUp: `<svg class="mini-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 15 12 9 18 15"/></svg>`,
+  chevronDown: `<svg class="mini-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`,
+  closeX: `<svg class="mini-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`,
 };
 
 export class UI {
@@ -347,9 +351,9 @@ export class UI {
           </div>
           <div class="member-actions">
             ${isHost ? '' : `
-              <button class="mini-btn" type="button" data-member-action="up" data-member-id="${esc(m.id)}" title="${esc(t('common.up'))}" aria-label="${esc(t('common.up'))}">↑</button>
-              <button class="mini-btn" type="button" data-member-action="down" data-member-id="${esc(m.id)}" title="${esc(t('common.down'))}" aria-label="${esc(t('common.down'))}">↓</button>
-              <button class="mini-btn danger" type="button" data-member-action="kick" data-member-id="${esc(m.id)}" title="${esc(t('lobby.kick'))}" aria-label="${esc(t('lobby.kick'))}">✕</button>
+              <button class="mini-btn" type="button" data-member-action="up" data-member-id="${esc(m.id)}" title="${esc(t('common.up'))}" aria-label="${esc(t('common.up'))}">${ICON.chevronUp}</button>
+              <button class="mini-btn" type="button" data-member-action="down" data-member-id="${esc(m.id)}" title="${esc(t('common.down'))}" aria-label="${esc(t('common.down'))}">${ICON.chevronDown}</button>
+              <button class="mini-btn danger" type="button" data-member-action="kick" data-member-id="${esc(m.id)}" title="${esc(t('lobby.kick'))}" aria-label="${esc(t('lobby.kick'))}">${ICON.closeX}</button>
             `}
           </div>
         </li>`;
@@ -369,8 +373,8 @@ export class UI {
           <span>${esc(m.name || id)}</span>
           <span class="turn-turns">×${m.turnsPerPlayer || 1}</span>
           <span class="member-actions">
-            <button class="mini-btn" type="button" data-turn-action="-1" data-turn-id="${esc(id)}" ${i === 0 ? 'disabled' : ''} aria-label="${esc(t('common.up'))}">↑</button>
-            <button class="mini-btn" type="button" data-turn-action="1" data-turn-id="${esc(id)}" ${i === ids.length - 1 ? 'disabled' : ''} aria-label="${esc(t('common.down'))}">↓</button>
+            <button class="mini-btn" type="button" data-turn-action="-1" data-turn-id="${esc(id)}" ${i === 0 ? 'disabled' : ''} aria-label="${esc(t('common.up'))}">${ICON.chevronUp}</button>
+            <button class="mini-btn" type="button" data-turn-action="1" data-turn-id="${esc(id)}" ${i === ids.length - 1 ? 'disabled' : ''} aria-label="${esc(t('common.down'))}">${ICON.chevronDown}</button>
           </span>
         </li>`;
     }).join('') || `<li class="empty-roster">${esc(t('lobby.waitingPhones'))}</li>`;
@@ -532,64 +536,74 @@ export class UI {
   }
   hideCountdown() { this.el.countdown.hidden = true; }
 
-  // Feedback stack: a bounded vertical column instead of free-slotted texts
-  // over the laser wall. Rapid same-kind bursts aggregate into one row
-  // ("擦弹 ×3 +204"); at most 4 rows are kept (review R0#11 / R1#3).
+  // Feedback queue: a bounded vertical stack instead of free-slotted texts
+  // over the laser wall. At most FLOAT_MAX_ROWS (3) rows are ever visible;
+  // rapid same-kind bursts aggregate into one row ("擦弹 ×3 +270") via the
+  // pure FloatQueue policy (web/js/game/floatQueue.mjs, covered by tests);
+  // every row uses one fixed hold + fade duration.
   _ensureFloatStack() {
     if (this._floatStackEl && this._floatStackEl.isConnected) return this._floatStackEl;
     const stack = document.createElement('div');
     stack.className = 'float-stack';
     this.el.floatLayer.appendChild(stack);
     this._floatStackEl = stack;
-    this._floatAgg = new Map();
+    this._floatQueue = new FloatQueue();
+    this._floatRowRecs = new Map(); // queue row record -> { el, outTimer, removeTimer }
     return stack;
   }
 
-  _extractPoints(text) {
-    const m = String(text).match(/[+＋]\s*(\d+)/);
-    return m ? Number(m[1]) || 0 : 0;
+  _teardownFloatRow(row) {
+    const rec = this._floatRowRecs?.get(row);
+    if (!rec) return;
+    clearTimeout(rec.outTimer);
+    clearTimeout(rec.removeTimer);
+    rec.el.remove();
+    this._floatRowRecs.delete(row);
+    this._floatQueue?.remove(row);
   }
 
-  _stripPoints(text) {
-    return String(text).replace(/\s*[+＋]\s*\d+.*$/, '').trim();
-  }
-
-  _armFloatRemoval(el, rec) {
-    setTimeout(() => {
-      el.classList.add('is-out');
-      setTimeout(() => el.remove(), 260);
-    }, 1050);
-    setTimeout(() => {
-      if (this._floatAgg?.get(rec.cls) === rec) this._floatAgg.delete(rec.cls);
-    }, 1400);
-  }
-
-  floatText(text, cls = 'score') {
+  floatText(text, cls = 'score', opts = {}) {
     const stack = this._ensureFloatStack();
     const now = performance.now();
-    const agg = this._floatAgg.get(cls);
-    if (agg && now - agg.at < 650 && agg.el.isConnected) {
-      agg.count += 1;
-      agg.points += this._extractPoints(text);
-      agg.at = now;
-      const base = this._stripPoints(agg.text);
-      agg.text = text;
-      agg.el.textContent = agg.points > 0
-        ? `${base} ×${agg.count} +${agg.points}`
-        : `${base} ×${agg.count}`;
-      agg.el.classList.remove('is-bump');
-      void agg.el.offsetWidth;
-      agg.el.classList.add('is-bump');
+    const result = this._floatQueue.push({
+      key: opts.key || cls,
+      cls,
+      text,
+      label: opts.label,
+      points: opts.points,
+    }, now);
+
+    if (result.action === 'merge') {
+      const rec = this._floatRowRecs.get(result.row);
+      if (rec) {
+        rec.el.textContent = result.text;
+        rec.el.classList.remove('is-bump');
+        void rec.el.offsetWidth; // restart the count bump
+        rec.el.classList.add('is-bump');
+      }
       return;
     }
+
     const el = document.createElement('div');
     el.className = `float-row float-text ${cls}`;
-    el.textContent = text;
+    el.textContent = result.text;
     stack.appendChild(el);
-    const rec = { cls, el, text, count: 1, points: this._extractPoints(text), at: now };
-    this._floatAgg.set(cls, rec);
-    while (stack.children.length > 4) stack.firstChild.remove();
-    this._armFloatRemoval(el, rec);
+
+    const row = result.row;
+    const outTimer = setTimeout(() => {
+      el.classList.add('is-out');
+      this._floatQueue.markOut(row);
+    }, FLOAT_LIFE_MS);
+    const removeTimer = setTimeout(() => {
+      el.remove();
+      this._floatRowRecs.delete(row);
+      this._floatQueue.remove(row);
+    }, FLOAT_LIFE_MS + FLOAT_FADE_MS);
+    this._floatRowRecs.set(row, { el, outTimer, removeTimer });
+
+    // Queue cap evicts the oldest records; remove their DOM immediately so
+    // the screen never holds more than three rows (no paint in between).
+    for (const evicted of result.evicted || []) this._teardownFloatRow(evicted);
   }
 
   spawnReaction(emojiId, name) {
