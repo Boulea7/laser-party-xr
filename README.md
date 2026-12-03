@@ -148,7 +148,7 @@ MR 模式把虚拟激光墙放在校准中立姿态前方 2 m。进入 XR 前请
 
 ## 路线图 / Roadmap
 
-- **Android 主机（Vibe Lab）**：把头显权威客户端移植/打包到 Android 空间计算主机（Vibe Lab 设备），复用 `web/logic` 纯内核与 WebXR/three 渲染层，提供 APK/侧载与手柄/手势输入适配。
+- **Android 主机（Vibe Lab）**：把头显权威客户端移植/打包到 Android 空间计算主机（Vibe Lab 设备），复用 `web/logic` 纯内核与 WebXR/three 渲染层，提供 APK/侧载与手柄/手势输入适配。2026-12-04 宿主架构调研给出 **A+C** 路线（置信度 medium）：先以现有 Go 中继 + PICO 浏览器零改动跑通纯网页真机闸门与演示，Vibe Lab 主体采用「Kotlin 薄壳 + 前台服务内嵌 Kotlin 中继 + 预建 `web/`、`phone/` 产物」，规则红线、方案对比与需真机验证的最小实验见 [`docs/ARCHITECTURE_HOST.md`](docs/ARCHITECTURE_HOST.md)。
 - **多头显锚定 / Multi-headset anchoring**：v1 为单头显 + 固定 2 m 平面、无多用户锚定；后续通过中继扩展房间内多主机/共享锚点（或设备间锚点同步），支持同空间多玩家 MR。
 - 公平性校验的 Web Worker 离线程化（当前最坏约 163 ms 的同步时间展开校验在触发安全回退时运行；已通过复用碰撞掩码与位姿守卫降低成本）。
 - 总结卡 Canvas 分享图（当前为系统分享/剪贴板文本战报）、PWA 离线缓存完善与更多语言。
