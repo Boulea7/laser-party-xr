@@ -12,9 +12,12 @@ import * as THREE from '../vendor/three.module.min.js';
 import { FIELD, COLORS } from '../logic/constants.mjs';
 import { makePlaneFrame } from '../logic/collision.mjs';
 
-const MAX_INSTANCES = 220;
+const MAX_INSTANCES = 512; // dashed telegraphs expand each segment into sub-segments
+const MAX_EMITTERS = 160;
 const EYE_HEIGHT = 1.55; // desktop neutral eye height (metres)
 const TAU = Math.PI * 2;
+const DASH_ON = 0.12; // telegraph ghost dash length (m)
+const DASH_OFF = 0.08; // telegraph ghost gap (m)
 
 const C_RED = new THREE.Color(COLORS.laserRed);
 const C_AMBER = new THREE.Color(COLORS.laserAmber);
@@ -48,6 +51,15 @@ export class LaserScene {
     this._tmpColor = new THREE.Color();
     this._resizeObs = null;
     this._idleBeams = [];
+    // Reused per-frame beam item slots (no per-beam object/Color churn).
+    this._beamItemPool = Array.from({ length: MAX_INSTANCES }, () => ({
+      ax: 0, ay: 0, bx: 0, by: 0,
+      coreR: 0.014, glowR: 0.05, haloR: 0.1, intensity: 1,
+      color: new THREE.Color(),
+    }));
+    this._emitterMap = new Map();
+    this._emitterCore = null;
+    this._emitterRing = null;
   }
 
   init() {
@@ -92,6 +104,7 @@ export class LaserScene {
     // planeGroup now exists: apply the calibrated/desktop frame transform.
     this.setFrame(this._desktopFrame);
     this._buildBeamPool();
+    this._buildEmitters();
     this._buildProxies();
     this._buildTrackerMark();
     this._buildIdle();
@@ -180,10 +193,14 @@ export class LaserScene {
 
   _buildBeamPool() {
     const cyl = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+    // Light-background bloom-lite: normal-blended soft layers with tuned alpha
+    // plus a thin white-hot core (additive glow clamps to invisible on the
+    // near-white studio — review R1#2).
     const layers = [
-      { radius: 0.014, opacity: 1, additive: false, order: 6 },   // bright core
-      { radius: 0.05, opacity: 0.30, additive: true, order: 5 },   // soft glow
-      { radius: 0.10, opacity: 0.10, additive: true, order: 4 },   // wide halo
+      { radius: 0.006, opacity: 0.95, additive: false, order: 7, white: true },  // white-hot core
+      { radius: 0.014, opacity: 0.95, additive: false, order: 6 },               // colored core
+      { radius: 0.05, opacity: 0.24, additive: false, order: 5 },               // soft glow
+      { radius: 0.105, opacity: 0.1, additive: false, order: 4 },                // wide halo
     ];
     for (const layer of layers) {
       const mat = new THREE.MeshBasicMaterial({
@@ -200,9 +217,37 @@ export class LaserScene {
       mesh.frustumCulled = false;
       mesh.renderOrder = layer.order;
       mesh.userData.baseRadius = layer.radius;
+      mesh.userData.whiteCore = !!layer.white;
       this.planeGroup.add(mesh);
       this._beamMeshes.push(mesh);
     }
+  }
+
+  // Laser anchor emitters: white liquid-glass nodes + red/amber emissive rings
+  // at unique beam endpoints/junctions (GDD §3.1, review R1#6).
+  _buildEmitters() {
+    const coreGeo = new THREE.SphereGeometry(0.032, 14, 10);
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, roughness: 0.18, metalness: 0.05,
+      emissive: 0xdce7ff, emissiveIntensity: 0.55,
+    });
+    this._emitterCore = new THREE.InstancedMesh(coreGeo, coreMat, MAX_EMITTERS);
+    this._emitterCore.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this._emitterCore.count = 0;
+    this._emitterCore.frustumCulled = false;
+    this._emitterCore.renderOrder = 8;
+    this.planeGroup.add(this._emitterCore);
+
+    const ringGeo = new THREE.TorusGeometry(0.052, 0.008, 8, 24);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.95, toneMapped: false,
+    });
+    this._emitterRing = new THREE.InstancedMesh(ringGeo, ringMat, MAX_EMITTERS);
+    this._emitterRing.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this._emitterRing.count = 0;
+    this._emitterRing.frustumCulled = false;
+    this._emitterRing.renderOrder = 9;
+    this.planeGroup.add(this._emitterRing);
   }
 
   _buildProxies() {
@@ -255,8 +300,10 @@ export class LaserScene {
     ];
     this._idleBeams = defs.map((d) => {
       const mat = new THREE.MeshBasicMaterial({
-        color: d.tone, transparent: true, opacity: 0.5,
-        blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+        color: d.tone, transparent: true, opacity: 0.32,
+        // Normal blending (not additive): additive over the near-white studio
+        // clamps to a pure-white vertical seam (review R1#1).
+        blending: THREE.NormalBlending, depthWrite: false, toneMapped: false,
       });
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 8, 1, true), mat);
       mesh.renderOrder = 5;
@@ -349,26 +396,33 @@ export class LaserScene {
     this.time += dt;
     this.hitFlash = Math.max(0, this.hitFlash - dt * 2.2);
 
-    const items = [];
     const wv = view?.wave;
+    let count = 0;
     if (wv?.sample) {
-      this._collectBeamItems(wv, view, items);
+      count = this._collectBeamItems(wv, view);
       this.setIdleVisible(false);
     } else {
       this.setIdleVisible(true);
+      this._writeEmitters([], 'idle', 1);
     }
-    this._writeBeamInstances(items);
+    this._writeBeamInstances(count);
     this._updateProxies(view?.pose, view);
     this._updateTracker(wv?.sample?.tracker, wv && wv.rtPhase === 'active');
     this._updateIdle(wv ? 0 : dt);
   }
 
-  _collectBeamItems(wv, view, out) {
+  // Collects render items into the fixed pool and returns the count. Also
+  // updates the emitter endpoint set as a side effect.
+  _collectBeamItems(wv, view) {
+    const pool = this._beamItemPool;
+    let n = 0;
     const phase = wv.rtPhase;
     const t = wv.phaseT || 0;
     const graceK = phase === 'grace' ? Math.max(0, Math.min(1, t / Math.max(0.01, wv.graceSec))) : 1;
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 9);
     const slow = !!view?.slowmoActive;
+    this._emitterMap.clear();
+    const styleColor = this._styleColor || (this._styleColor = new THREE.Color());
 
     const styleFor = (b) => {
       const warn = b.lethal === false;
@@ -379,27 +433,77 @@ export class LaserScene {
         return { color: toneColor(b.tone), coreR: 0.01, glowR: 0.034, haloR: 0.07, intensity: 0.55 + 0.35 * pulse };
       }
       if (phase === 'grace') {
-        const c = new THREE.Color().copy(C_RED).lerp(C_AMBER, 1 - graceK);
+        styleColor.copy(C_RED).lerp(C_AMBER, 1 - graceK);
         return {
-          color: c, coreR: 0.012 + 0.004 * graceK,
+          color: styleColor, coreR: 0.012 + 0.004 * graceK,
           glowR: 0.04 + 0.02 * graceK, haloR: 0.08 + 0.03 * graceK,
           intensity: 0.55 + 0.45 * graceK + 0.08 * pulse,
         };
       }
       const col = toneColor(b.tone);
       if (slow && b.tone !== 'amber' && b.tone !== 'cyan') {
-        const c = new THREE.Color().copy(col).lerp(C_CYAN, 0.45);
-        return { color: c, coreR: 0.014, glowR: 0.052, haloR: 0.105, intensity: 0.92 + 0.08 * pulse };
+        styleColor.copy(col).lerp(C_CYAN, 0.45);
+        return { color: styleColor, coreR: 0.014, glowR: 0.052, haloR: 0.105, intensity: 0.92 + 0.08 * pulse };
       }
       return { color: col, coreR: 0.014, glowR: 0.05, haloR: 0.1, intensity: 0.92 + 0.08 * pulse };
     };
 
-    const addSeg = (ax, ay, bx, by, b) => {
-      const s = styleFor(b);
-      out.push({ ax, ay, bx, by, ...s });
+    const addItem = (ax, ay, bx, by, s) => {
+      if (n >= MAX_INSTANCES) return;
+      const it = pool[n++];
+      it.ax = ax; it.ay = ay; it.bx = bx; it.by = by;
+      it.coreR = s.coreR; it.glowR = s.glowR; it.haloR = s.haloR; it.intensity = s.intensity;
+      it.color.copy(s.color);
+    };
+    const addEndpoint = (x, y) => {
+      // 5 cm quantization dedupes shared grid junctions.
+      const key = `${Math.round(x * 20)},${Math.round(y * 20)}`;
+      if (!this._emitterMap.has(key)) this._emitterMap.set(key, { x, y });
     };
 
-    for (const b of wv.sample.beams || []) addSeg(b.ax, b.ay, b.bx, b.by, b);
+    const emitSegment = (ax, ay, bx, by, b) => {
+      const s = styleFor(b);
+      addEndpoint(ax, ay);
+      addEndpoint(bx, by);
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-5) return;
+      // Telegraph layouts and non-lethal preview edges are dashed ghosts
+      // (shape redundancy per GDD §10.1): solid = lethal, dashed = warning.
+      const ghost = phase === 'telegraph' || b.lethal === false;
+      if (!ghost) {
+        addItem(ax, ay, bx, by, s);
+        return;
+      }
+      const period = DASH_ON + DASH_OFF;
+      const dashes = Math.max(1, Math.ceil(len / period));
+      for (let i = 0; i < dashes; i++) {
+        const s0 = i * period;
+        if (s0 >= len) break;
+        const s1 = Math.min(len, s0 + DASH_ON);
+        if (s1 - s0 < 1e-4) continue;
+        const t0 = s0 / len;
+        const t1 = s1 / len;
+        addItem(ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1, s);
+      }
+      // Direction chevron at 62% along each telegraph segment.
+      if (phase === 'telegraph' && n < MAX_INSTANCES - 4) {
+        const ux = dx / len;
+        const uy = dy / len;
+        const nx = -uy;
+        const ny = ux;
+        const px = ax + dx * 0.62;
+        const py = ay + dy * 0.62;
+        const tipX = px + ux * 0.05;
+        const tipY = py + uy * 0.05;
+        const wing = 0.075;
+        addItem(px - ux * wing + nx * 0.05, py - uy * wing + ny * 0.05, tipX, tipY, s);
+        addItem(tipX, tipY, px - ux * wing - nx * 0.05, py - uy * wing - ny * 0.05, s);
+      }
+    };
+
+    for (const b of wv.sample.beams || []) emitSegment(b.ax, b.ay, b.bx, b.by, b);
 
     // Ring (P12) -> 56 short cylinder segments sharing the beam pool.
     const ring = wv.sample.ring;
@@ -409,18 +513,25 @@ export class LaserScene {
       for (let i = 0; i < N; i++) {
         const a0 = (i / N) * TAU;
         const a1 = ((i + 1) / N) * TAU;
-        addSeg(
+        emitSegment(
           ring.cx + Math.cos(a0) * ring.r, ring.cy + Math.sin(a0) * ring.r,
           ring.cx + Math.cos(a1) * ring.r, ring.cy + Math.sin(a1) * ring.r,
           rb,
         );
       }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        addEndpoint(ring.cx + Math.cos(a) * ring.r, ring.cy + Math.sin(a) * ring.r);
+      }
     }
+
+    this._writeEmitters([...this._emitterMap.values()], phase, pulse);
+    return n;
   }
 
-  _writeBeamInstances(items) {
-    const [core, glow, halo] = this._beamMeshes;
-    const n = Math.min(items.length, MAX_INSTANCES);
+  _writeBeamInstances(n) {
+    const [whiteCore, core, glow, halo] = this._beamMeshes;
+    const items = this._beamItemPool;
     const pos = this._instPos || (this._instPos = new THREE.Vector3());
     const quat = this._instQuat || (this._instQuat = new THREE.Quaternion());
     const euler = this._instEuler || (this._instEuler = new THREE.Euler());
@@ -435,17 +546,15 @@ export class LaserScene {
       pos.set((it.ax + it.bx) / 2, (it.ay + it.by) / 2, 0.012);
       euler.set(0, 0, rot);
       quat.setFromEuler(euler);
-      if (len < 1e-5) {
-        scl.set(0.0001, 0.0001, 0.0001);
-      } else {
-        scl.set(it.coreR, len, it.coreR);
-      }
-      mat.compose(pos, quat, scl);
+      const sy = len < 1e-5 ? 0.0001 : len;
+      mat.compose(pos, quat, scl.set(0.006, sy, 0.006));
+      whiteCore.setMatrixAt(i, mat);
+      mat.compose(pos, quat, scl.set(it.coreR, sy, it.coreR));
       core.setMatrixAt(i, mat);
-      scl.set(it.glowR, len < 1e-5 ? 0.0001 : len, it.glowR);
+      scl.set(it.glowR, sy, it.glowR);
       mat.compose(pos, quat, scl);
       glow.setMatrixAt(i, mat);
-      scl.set(it.haloR, len < 1e-5 ? 0.0001 : len, it.haloR);
+      scl.set(it.haloR, sy, it.haloR);
       mat.compose(pos, quat, scl);
       halo.setMatrixAt(i, mat);
       this._tmpColor.copy(it.color).multiplyScalar(Math.min(1.6, it.intensity));
@@ -458,6 +567,34 @@ export class LaserScene {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+  }
+
+  _writeEmitters(points, phase, pulse) {
+    const core = this._emitterCore;
+    const ring = this._emitterRing;
+    if (!core || !ring) return;
+    const n = Math.min(points.length, MAX_EMITTERS);
+    const pos = this._instPos || (this._instPos = new THREE.Vector3());
+    const quat = this._instQuat || (this._instQuat = new THREE.Quaternion());
+    const scl = this._instScale || (this._instScale = new THREE.Vector3());
+    const mat = this._instMat || (this._instMat = new THREE.Matrix4());
+    const ringColor = phase === 'telegraph' ? C_AMBER : C_RED;
+    for (let i = 0; i < n; i++) {
+      const p = points[i];
+      pos.set(p.x, p.y, 0.02);
+      quat.identity();
+      mat.compose(pos, quat, scl.setScalar(1));
+      core.setMatrixAt(i, mat);
+      const rs = 1 + (phase === 'telegraph' ? 0.18 * pulse : 0.06 * pulse);
+      mat.compose(pos, quat, scl.setScalar(rs));
+      ring.setMatrixAt(i, mat);
+      ring.setColorAt(i, ringColor);
+    }
+    core.count = n;
+    ring.count = n;
+    core.instanceMatrix.needsUpdate = true;
+    ring.instanceMatrix.needsUpdate = true;
+    if (ring.instanceColor) ring.instanceColor.needsUpdate = true;
   }
 
   _updateProxies(pose, view) {
@@ -507,9 +644,12 @@ export class LaserScene {
       const y = b.y + Math.sin(this.time * b.speed * TAU + b.phase) * 0.5;
       const len = FIELD.xMax - FIELD.xMin;
       b.mesh.position.set(0, y, 0.02);
+      // Cylinder axis is Y and we scale Y by the horizontal field width; rotate
+      // Z by 90° so the stretched cylinder lies along X (a drifting horizontal
+      // laser instead of a full-height vertical seam).
       b.mesh.scale.set(1, len, 1);
-      b.mesh.rotation.z = 0;
-      b.mesh.material.opacity = 0.28 + 0.18 * (0.5 + 0.5 * Math.sin(this.time * 1.4 + b.phase));
+      b.mesh.rotation.z = Math.PI / 2;
+      b.mesh.material.opacity = 0.18 + 0.16 * (0.5 + 0.5 * Math.sin(this.time * 1.4 + b.phase));
     }
   }
 

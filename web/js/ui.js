@@ -19,6 +19,18 @@ function esc(s) {
 
 const $ = (id) => document.getElementById(id);
 
+// Inline line icons (currentColor) so chrome never depends on platform color
+// emoji (review R1#9/#10). Reaction glyphs remain emoji by design.
+const ICON = {
+  soundOn: `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  soundOff: `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+  shield: `<svg class="shield-svg" viewBox="0 0 24 26" aria-hidden="true"><path d="M12 1.5 21 5v7.2c0 5.6-3.8 9.6-9 12.3-5.2-2.7-9-6.7-9-12.3V5l9-3.5Z"/></svg>`,
+  clapper: `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m3 8 2-4 3 1-2 4"/><path d="m8 5 3 1-2 4"/><path d="m13 6 3 1-2 4"/><path d="m18 7 3 1-1.5 3.5"/></svg>`,
+  trophy: `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4a3 3 0 0 0 3 4"/><path d="M17 6h3a3 3 0 0 1-3 4"/></svg>`,
+  arrowRight: `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="12" x2="20" y2="12"/><polyline points="14 6 20 12 14 18"/></svg>`,
+  share: `<svg class="icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.7" x2="15.4" y2="6.3"/><line x1="8.6" y1="13.3" x2="15.4" y2="17.7"/></svg>`,
+};
+
 export class UI {
   constructor() {
     this.handlers = {};
@@ -47,14 +59,14 @@ export class UI {
       lobbyQr: $('lobby-qr'), lobbyUrl: $('lobby-url'), btnCopyUrl: $('btn-copy-url'),
       btnCloseRoom: $('btn-close-room'), phonesCount: $('phones-count'), memberList: $('member-list'),
       turnOrder: $('turn-order'), lobbyConfig: $('lobby-config'), lobbyStatus: $('lobby-status'),
-      btnStartTurn: $('btn-start-turn'),
+      btnStartTurn: $('btn-start-turn'), lanWarning: $('lan-warning'), lanWarningText: $('lan-warning-text'),
       calib: $('screen-calib'), calBody: $('cal-body'), calDesktopNote: $('cal-desktop-note'),
       btnCalConfirm: $('btn-cal-confirm'), btnCalSkip: $('btn-cal-skip'), btnCalBack: $('btn-cal-back'),
       howto: $('screen-howto'), btnHowtoClose: $('btn-howto-close'),
       standings: $('screen-standings'), championBanner: $('champion-banner'), championName: $('champion-name'),
       standingsList: $('standings-list'), btnRematchParty: $('btn-rematch-party'), btnStandingsLobby: $('btn-standings-lobby'),
       hud: $('hud'), hudTime: $('hud-time'), hudTimeBar: $('hud-time-bar'),
-      hudWarning: $('hud-warning'), hudWarningText: $('hud-warning-text'),
+      hudWarning: $('hud-warning'), hudWarningText: $('hud-warning-text'), hudDodgeHint: $('hud-dodge-hint'),
       hudScore: $('hud-score'), hudCombo: $('hud-combo'), hudMult: $('hud-mult'),
       countdown: $('countdown-big'), floatLayer: $('float-layer'), reactionLayer: $('reaction-layer'),
       hudShields: $('hud-shields'), hudWaveIndex: $('hud-wave-index'), hudPattern: $('hud-pattern'),
@@ -203,10 +215,11 @@ export class UI {
   }
 
   setMuted(muted) {
-    const icon = muted ? '🔇' : '🔊';
-    this.el.btnMute.textContent = icon;
-    this.el.btnHudMute.textContent = icon;
+    const icon = muted ? ICON.soundOff : ICON.soundOn;
+    this.el.btnMute.innerHTML = icon;
+    this.el.btnHudMute.innerHTML = icon;
     this.el.btnMute.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+    this.el.btnHudMute.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
   }
 
   setXRStatus(kind) {
@@ -277,6 +290,15 @@ export class UI {
     this.el.lobbyQr.alt = `QR ${room.code}`;
     this.el.lobbyUrl.textContent = room.joinURL;
     this.el.phonesCount.textContent = roster.members.filter((m) => m.role !== 'host').length;
+
+    // Loopback default binds only this Mac: the QR/URL would point phones at
+    // their own loopback. Show the LAN-mode guidance banner (review R0#5).
+    const host = (typeof location !== 'undefined' ? location.hostname : '');
+    const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+    if (this.el.lanWarning) {
+      this.el.lanWarning.hidden = !isLoopback;
+      if (isLoopback) this.el.lanWarningText.textContent = t('lobby.loopbackWarning');
+    }
 
     this._renderMemberList(roster, room.memberId);
     this._renderTurnOrder(turnOrderIds, roster.members, state.currentRunnerId);
@@ -367,7 +389,7 @@ export class UI {
         <span class="switch-track"><span class="switch-thumb"></span></span><span>${esc(t(label))}</span></label>`;
     this.el.lobbyConfig.innerHTML = `
       <div class="field"><span class="field-label">${esc(t('menu.difficulty'))}</span>
-        <div class="segmented" data-config-key="difficulty">${diffBtns}</div></div>
+        <div class="segmented is-laser" data-config-key="difficulty">${diffBtns}</div></div>
       <div class="field"><span class="field-label">${esc(t('menu.duration'))}</span>
         <div class="segmented" data-config-key="duration">${durBtns}</div></div>
       <div class="field"><span class="field-label">${esc(t('menu.turnsPerPlayer'))}</span>
@@ -391,15 +413,20 @@ export class UI {
     for (let i = 0; i < max; i++) {
       const pip = document.createElement('span');
       pip.className = 'shield-pip';
-      pip.textContent = '🛡';
+      // Themeable inline SVG (color emoji would ignore the lost/hit styles).
+      pip.innerHTML = ICON.shield;
       this.el.hudShields.appendChild(pip);
       this._shieldPips.push(pip);
     }
   }
 
+  // Flash the pip that was just lost. `index` is the pip index of the newly
+  // lost shield (main computes shieldsMax-1 on the lethal hit).
   flashShield(index) {
     const pip = this._shieldPips[index];
     if (!pip) return;
+    pip.classList.remove('is-hit');
+    void pip.offsetWidth;
     pip.classList.add('is-hit');
     setTimeout(() => pip.classList.remove('is-hit'), 550);
   }
@@ -441,13 +468,18 @@ export class UI {
     const pname = lang === 'zh' ? s.patternNameZh : s.patternNameEn;
     this.el.hudPattern.textContent = s.patternId ? `${s.patternId} · ${pname || patternLabel(s.patternId)}` : '—';
 
-    // Warning banner.
+    // Warning banner + per-pattern one-line dodge guidance (review R0#19).
     if (s.warn && s.patternId) {
       this.el.hudWarning.hidden = false;
       this.el.hudWarningText.textContent = t('hud.warning', { pattern: `${s.patternId} ${pname || patternLabel(s.patternId)}` });
+      if (this.el.hudDodgeHint) {
+        const hint = t(`hud.dodge.${s.patternId}`);
+        this.el.hudDodgeHint.textContent = hint && !hint.startsWith('hud.dodge.') ? hint : '';
+      }
       this.el.hudWarning.classList.toggle('is-danger', false);
     } else {
       this.el.hudWarning.hidden = true;
+      if (this.el.hudDodgeHint) this.el.hudDodgeHint.textContent = '';
     }
 
     // Slow-mo chip (the dictionary strings carry their own placeholders).
@@ -470,7 +502,7 @@ export class UI {
     const cds = op.cd || {};
     const cooling = Object.entries(cds).filter(([, ms]) => ms > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
     this.el.hudDirector.innerHTML = `
-      <span class="dir-chip">🎬 ${esc(t('hud.directorEnergy', { n: op.energy ?? 0 }))}</span>
+      <span class="dir-chip">${ICON.clapper} ${esc(t('hud.directorEnergy', { n: op.energy ?? 0 }))}</span>
       ${cooling.map(([id, ms]) => `<span class="dir-chip is-cd">${id} ${Math.ceil(ms / 1000)}s</span>`).join('')}`;
   }
 
@@ -500,18 +532,64 @@ export class UI {
   }
   hideCountdown() { this.el.countdown.hidden = true; }
 
+  // Feedback stack: a bounded vertical column instead of free-slotted texts
+  // over the laser wall. Rapid same-kind bursts aggregate into one row
+  // ("擦弹 ×3 +204"); at most 4 rows are kept (review R0#11 / R1#3).
+  _ensureFloatStack() {
+    if (this._floatStackEl && this._floatStackEl.isConnected) return this._floatStackEl;
+    const stack = document.createElement('div');
+    stack.className = 'float-stack';
+    this.el.floatLayer.appendChild(stack);
+    this._floatStackEl = stack;
+    this._floatAgg = new Map();
+    return stack;
+  }
+
+  _extractPoints(text) {
+    const m = String(text).match(/[+＋]\s*(\d+)/);
+    return m ? Number(m[1]) || 0 : 0;
+  }
+
+  _stripPoints(text) {
+    return String(text).replace(/\s*[+＋]\s*\d+.*$/, '').trim();
+  }
+
+  _armFloatRemoval(el, rec) {
+    setTimeout(() => {
+      el.classList.add('is-out');
+      setTimeout(() => el.remove(), 260);
+    }, 1050);
+    setTimeout(() => {
+      if (this._floatAgg?.get(rec.cls) === rec) this._floatAgg.delete(rec.cls);
+    }, 1400);
+  }
+
   floatText(text, cls = 'score') {
-    const layer = this.el.floatLayer;
+    const stack = this._ensureFloatStack();
+    const now = performance.now();
+    const agg = this._floatAgg.get(cls);
+    if (agg && now - agg.at < 650 && agg.el.isConnected) {
+      agg.count += 1;
+      agg.points += this._extractPoints(text);
+      agg.at = now;
+      const base = this._stripPoints(agg.text);
+      agg.text = text;
+      agg.el.textContent = agg.points > 0
+        ? `${base} ×${agg.count} +${agg.points}`
+        : `${base} ×${agg.count}`;
+      agg.el.classList.remove('is-bump');
+      void agg.el.offsetWidth;
+      agg.el.classList.add('is-bump');
+      return;
+    }
     const el = document.createElement('div');
-    el.className = `float-text ${cls}`;
+    el.className = `float-row float-text ${cls}`;
     el.textContent = text;
-    // Cycle vertical slots so rapid near-miss/combo texts do not stack.
-    this._floatSlot = ((this._floatSlot || 0) + 1) % 6;
-    el.style.top = `${36 + this._floatSlot * 4.5}%`;
-    el.style.marginLeft = `${(Math.random() * 80 - 40).toFixed(0)}px`;
-    layer.appendChild(el);
-    while (layer.children.length > 14) layer.firstChild.remove();
-    setTimeout(() => el.remove(), 1100);
+    stack.appendChild(el);
+    const rec = { cls, el, text, count: 1, points: this._extractPoints(text), at: now };
+    this._floatAgg.set(cls, rec);
+    while (stack.children.length > 4) stack.firstChild.remove();
+    this._armFloatRemoval(el, rec);
   }
 
   spawnReaction(emojiId, name) {
@@ -556,9 +634,11 @@ export class UI {
 
   renderSummary(data) {
     const { summary, result, partyRows, nextPlayer, isLastTurn, champion, director } = data;
+    const hostId = data.hostId || summary.hostId || '';
+    const turnNumber = data.turnNumber || summary.roundNumber || 1;
     const lang = getLang();
     const reasonKey = summary.reason === 'shields' ? 'sum.early' : 'sum.complete';
-    const me = result;
+    const me = result || {};
     const stats = [
       [me.maxCombo ?? 0, 'sum.maxCombo'],
       [me.near ?? 0, 'sum.near'],
@@ -567,27 +647,37 @@ export class UI {
       [me.waves ?? 0, 'sum.waves'],
       [`${Math.round((me.survivedMs ?? 0) / 1000)}s`, 'sum.survived'],
     ];
-    const rowsHtml = (partyRows || []).map((r) => `
+    if (me.rank) stats.push([`#${me.rank}`, 'sum.rank']);
+    const rowsHtml = (partyRows || []).map((r) => {
+      const isHostRow = hostId && r.memberId === hostId;
+      return `
       <div class="sum-row ${r.memberId === me.memberId ? 'is-me' : ''}">
         ${this._avatarHtml(r, 34)}
-        <span class="sum-name">${esc(r.name)}${r.memberId === me.memberId ? '（' + esc(t('lobby.host')) + '）' : ''}</span>
+        <span class="sum-name">${esc(r.name)}${isHostRow ? ` <span class="role-tag host">${esc(t('lobby.host'))}</span>` : ''}</span>
         <span class="sum-nums">${t('sum.maxCombo')} ${r.maxCombo || 0} · ${t('sum.near')} ${r.near || 0}</span>
         <span class="sum-pts tnum">${r.total}</span>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     const nextLine = nextPlayer
-      ? `<div class="sum-next">➡️ ${esc(t('sum.next', { name: nextPlayer.name }))}</div>` : '';
-    const directorLine = director
-      ? `<div class="sum-director">🎬 ${esc(t('sum.operatorScore'))}：${esc(director.name || '—')} · ${director.score ?? 0}${champion?.directorId ? ` · 🏆 ${esc(t('sum.bestDirector'))}` : ''}</div>`
+      ? `<div class="sum-next">${ICON.arrowRight} ${esc(t('sum.next', { name: nextPlayer.name }))}</div>` : '';
+    // Best director is flagged on the summary itself (summary.bestDirectorId);
+    // `champion` is the top party row and has no directorId (review R0#9/R2#16).
+    const bestDirectorId = summary.bestDirectorId || champion?.directorId || '';
+    const bestDirectorRow = (partyRows || []).find((r) => r.memberId === bestDirectorId)
+      || (bestDirectorId ? null : director);
+    const directorLine = (summary.operator || bestDirectorRow)
+      ? `<div class="sum-director">${ICON.clapper} ${esc(t('sum.operatorScore'))}：${esc(summary.operator?.name || bestDirectorRow?.name || director?.name || '—')} · ${summary.operator?.score ?? bestDirectorRow?.directorScore ?? director?.score ?? 0}${bestDirectorId ? ` · ${ICON.trophy} ${esc(t('sum.bestDirector'))}` : ''}</div>`
       : '';
     const primaryAction = isLastTurn ? 'standings' : 'next';
     const primaryLabel = isLastTurn ? t('sum.viewStandings') : t('sum.nextButton');
+    const roundLabel = t('sum.roundLabel', { n: turnNumber });
     this.el.summaryCard.innerHTML = `
       <div class="sum-head">
         <div class="sum-reason">${esc(t(reasonKey))}</div>
         <h2 class="sum-title">${esc(t('sum.title'))}</h2>
-        <div class="sum-runner">${this._avatarHtml(me, 26)} ${esc(me.name || '')} · ${esc(summary.roundId || '')}</div>
+        <div class="sum-runner">${this._avatarHtml(me, 26)} <span class="sum-runner-name">${esc(me.name || '')}</span> · ${esc(roundLabel)}</div>
         <div class="sum-score-big tnum">${(me.score ?? 0).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US')}</div>
-        ${me.newRecord ? `<div class="sum-newrecord">🏅 ${esc(t('sum.newRecord'))}</div>` : ''}
+        ${me.newRecord ? `<div class="sum-newrecord">${ICON.trophy} ${esc(t('sum.newRecord'))}</div>` : ''}
       </div>
       <div class="sum-stats">
         ${stats.map(([v, k]) => `<div class="sum-stat"><b class="tnum">${esc(String(v))}</b><span>${esc(t(k))}</span></div>`).join('')}
@@ -596,10 +686,10 @@ export class UI {
       ${directorLine}
       ${nextLine}
       <div class="sum-actions">
-        <button class="btn btn-primary btn-large" type="button" data-summary-action="${primaryAction}">${esc(primaryLabel)}</button>
+        <button class="btn btn-primary btn-large" type="button" data-summary-action="${primaryAction}">${primaryAction === 'next' ? ICON.arrowRight : ICON.trophy} ${esc(primaryLabel)}</button>
+        <button class="btn btn-soft" type="button" data-summary-action="share">${ICON.share} ${esc(t('sum.share'))}</button>
         <button class="btn btn-ghost" type="button" data-summary-action="lobby">${esc(t('sum.backLobby'))}</button>
-      </div>
-      <p class="hint" style="text-align:center">${esc(t('sum.waitingHost'))}</p>`;
+      </div>`;
     this.el.summaryOverlay.hidden = false;
   }
 

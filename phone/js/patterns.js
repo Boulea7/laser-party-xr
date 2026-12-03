@@ -1,10 +1,10 @@
 // patterns.js — phone-side pattern catalogue metadata (GDD §4, §7.1–7.2).
 //
 // This is presentation/control metadata only: the authoritative pattern
-// generation and fairness validation live in web/js/game/patterns.js and
-// fairness.js (host). The phone needs ids, bilingual names, director energy
-// cost, per-pattern cooldown and which fine controls a pattern exposes so the
-// operator pad can gate buttons and render the right mini-controls.
+// generation and fairness validation live in web/logic/patterns.mjs and
+// web/logic/fairness.mjs (host), with the economy/cooldown tables in
+// web/logic/constants.mjs (DIRECTOR). A parity test in test/grid.test.js
+// asserts costs and cooldowns stay in sync.
 
 export const PATTERN_IDS = [
   'P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08',

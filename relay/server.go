@@ -31,6 +31,17 @@ func NewServer(opts Options, logger *log.Logger) *Server {
 	if logger == nil {
 		logger = log.New(os.Stdout, "", log.LstdFlags)
 	}
+	// Normalize retention/limit defaults on the Server's own copy because
+	// handlers read s.opts directly (NewHub normalizes its copy too).
+	if opts.MemberOfflineGrace <= 0 {
+		opts.MemberOfflineGrace = 3 * time.Minute
+	}
+	if opts.OperatorSeatGrace <= 0 {
+		opts.OperatorSeatGrace = 5 * time.Second
+	}
+	if opts.QRRatePerMin <= 0 {
+		opts.QRRatePerMin = 60
+	}
 	s := &Server{opts: opts, log: logger, mux: http.NewServeMux()}
 	s.hub = NewHub(opts, logger)
 	s.routes()
@@ -65,7 +76,7 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /healthz", s.handleHealth)
 	m.HandleFunc("POST /api/room", s.handleCreateRoom)
-	m.HandleFunc("GET /qr.svg", s.handleQR)
+	m.HandleFunc("GET /qr.svg", s.handleQRLimited)
 	m.HandleFunc("GET /ws", s.handleWS)
 
 	// Phone PWA under /phone/ and shared audio cues under /audio/.
@@ -157,6 +168,18 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"rooms":   s.hub.RoomCount(),
 		"time":    time.Now().Unix(),
 	})
+}
+
+// handleQRLimited wraps the QR SVG endpoint with the per-IP sliding cap so
+// the (CPU-cheap but uncached) renderer cannot be hammered.
+func (s *Server) handleQRLimited(w http.ResponseWriter, r *http.Request) {
+	if !s.hub.AllowQR(remoteIP(r), time.Now()) {
+		writeJSONError(w, http.StatusTooManyRequests, ErrorPayload{
+			Code: ErrRateLimited, Message: "QR request limit exceeded",
+		})
+		return
+	}
+	s.handleQR(w, r)
 }
 
 // createRoomRequest is the optional POST /api/room body.

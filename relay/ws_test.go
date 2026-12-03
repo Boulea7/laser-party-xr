@@ -486,12 +486,13 @@ func TestHostResumeWithinGraceAndPhoneReconnect(t *testing.T) {
 		t.Fatal("room must survive resume")
 	}
 
-	// Phone reconnect with its memberId reuses the seat and replaces the old
-	// connection.
+	// Phone reconnect with its memberId + per-member token reuses the seat and
+	// replaces the old connection.
 	phone2 := dialTestWS(t, e.wsURL(), e.origin())
 	phone2.send(Envelope{T: MsgJoin, Payload: mustJSON(JoinPayload{
 		V: ProtocolVersion, Code: cp.Code, Token: cp.Token,
-		Role: RoleViewer, Name: "P", Client: "web", MemberID: jp.MemberID,
+		Role: RoleViewer, Name: "P", Client: "web",
+		MemberID: jp.MemberID, MemberToken: jp.MemberToken,
 	})})
 	j2 := phone2.waitType(MsgJoined, 5*time.Second)
 	j2p := payloadJSON[JoinedPayload](t, j2)

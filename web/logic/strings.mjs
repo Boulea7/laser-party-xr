@@ -45,6 +45,7 @@ export const STRINGS = {
   'common.close': { zh: '关闭', en: 'Close' },
   'common.copy': { zh: '复制链接', en: 'Copy link' },
   'common.copied': { zh: '已复制到剪贴板', en: 'Link copied' },
+  'toast.copyFailed': { zh: '复制失败，请手动长按复制', en: 'Copy failed — copy manually' },
   'common.loading': { zh: '加载中…', en: 'Loading…' },
   'common.retry': { zh: '重试', en: 'Retry' },
   'common.settings': { zh: '设置', en: 'Settings' },
@@ -127,6 +128,11 @@ export const STRINGS = {
   'lobby.operatorOffline': { zh: '操作员离线，自动导演接管', en: 'Operator offline — auto director took over' },
   'lobby.autoOn': { zh: '自动导演已开启', en: 'Auto director on' },
   'lobby.youAreHost': { zh: '你是主持人（权威端）', en: 'You are the host (authoritative client)' },
+  'lobby.loopbackTitle': { zh: '手机扫码需要局域网模式', en: 'Phone QR needs LAN mode' },
+  'lobby.loopbackWarning': {
+    zh: '当前地址是 127.0.0.1（仅本机），手机扫码会打开手机自己的回环地址而失败。请在终端运行 ./relay/bin/laser-party-relay --lan，然后用电脑的局域网 IP 打开本页并重新刷新邀请二维码；手机与电脑需在同一 Wi-Fi。',
+    en: 'This address is 127.0.0.1 (this computer only), so a phone scan would open the phone’s own loopback and fail. Run ./relay/bin/laser-party-relay --lan in a terminal, reopen this page via the computer’s LAN IP and refresh the invite QR; keep the phone on the same Wi-Fi.',
+  },
 
   'cal.title': { zh: '校准站位', en: 'Calibration' },
   'cal.bodyStand': {
@@ -174,6 +180,24 @@ export const STRINGS = {
   'hud.waveClear': { zh: '清波', en: 'Wave clear' },
   'hud.directorEnergy': { zh: '导演能量 {n}', en: 'Director energy {n}' },
 
+  // One-line dodge guidance shown under the warning banner (review R0#19).
+  'hud.dodge.P01': { zh: '蹲低或站高，离开横扫光束', en: 'Duck low or stand tall — clear the sweeping beam' },
+  'hud.dodge.P02': { zh: '从两道竖梁之间的缺口穿过', en: 'Pass through the gap between the two gates' },
+  'hud.dodge.P03': { zh: '跟着扇形空隙移动，避开旋转光束', en: 'Follow the fan gaps and avoid the rotating rays' },
+  'hud.dodge.P04': { zh: '两墙合拢前，站到中间空隙', en: 'Step into the center gap before the walls close' },
+  'hud.dodge.P05': { zh: '观察下落光束，在空隙间横向移动', en: 'Watch the falling rain and move through the gaps' },
+  'hud.dodge.P06': { zh: '找到交错网格中未被光束占据的格子', en: 'Find a grid cell with no beam in it' },
+  'hud.dodge.P07': { zh: '进入移动的安全窗口，并随它移动', en: 'Enter the moving safe window and ride with it' },
+  'hud.dodge.P08': { zh: '趁脉冲熄灭的间隙穿过栅栏', en: 'Cross the fence while the pulses are off' },
+  'hud.dodge.P09': { zh: '沿螺旋内侧的空隙绕行', en: 'Circle through the spiral inner gap' },
+  'hud.dodge.P10': { zh: '观察双摆节奏，从两束之间穿过', en: 'Read the pendulum rhythm and pass between the beams' },
+  'hud.dodge.P11': { zh: '沿垂直于斜向光束的方向闪避', en: 'Dodge perpendicular to the diagonal slashes' },
+  'hud.dodge.P12': { zh: '圆环收缩时留在环内或穿出环外', en: 'Stay inside or step outside as the ring shrinks' },
+  'hud.dodge.P13': { zh: '波浪一波接一波，保持移动', en: 'Waves queue up — keep moving' },
+  'hud.dodge.P14': { zh: '十字光束追踪你的位置，持续移动', en: 'The cross tracks you — keep moving' },
+  'hud.dodge.P15': { zh: '记住闪烁节奏，站在安全格', en: 'Learn the blink rhythm and hold a safe cell' },
+  'hud.dodge.P16': { zh: '提前进入琥珀预警标出的安全格', en: 'Move early into the amber-marked safe cell' },
+
   'pause.title': { zh: '暂停', en: 'Paused' },
   'pause.resume': { zh: '继续游戏', en: 'Resume' },
   'pause.restart': { zh: '重新开始本回合', en: 'Restart round' },
@@ -210,6 +234,14 @@ export const STRINGS = {
   'sum.allDone': { zh: '所有玩家已完成', en: 'All players have finished' },
   'sum.viewStandings': { zh: '查看总榜', en: 'View standings' },
   'sum.rematchParty': { zh: '再来一场（同名单）', en: 'Rematch party (same roster)' },
+  'sum.roundLabel': { zh: '第 {n} 回合', en: 'Round {n}' },
+  'sum.share': { zh: '分享战绩', en: 'Share result' },
+  'sum.shareCopied': { zh: '战绩文案已复制', en: 'Result text copied' },
+  'sum.shareTitle': { zh: '激光派对 · 回合战绩', en: 'Laser Party · Round result' },
+  'sum.shareText': {
+    zh: '我在激光派对第 {round} 回合拿下 {score} 分（最高连击 {combo}）！房间 {code}，一起来躲激光！',
+    en: 'I scored {score} in Laser Party round {round} (best combo {combo})! Room {code} — come dodge lasers with us!',
+  },
 
   'howto.title': { zh: '玩法说明', en: 'How to Play' },
   'howto.1': {
@@ -238,6 +270,12 @@ export const STRINGS = {
   'error.xr': { zh: 'WebXR 会话启动失败，已回退桌面模式', en: 'WebXR session failed — falling back to desktop mode' },
   'error.room': { zh: '创建房间失败：{code}', en: 'Failed to create room: {code}' },
   'error.closed': { zh: '房间已关闭', en: 'Room closed' },
+
+  'net.kicked': { zh: '你已被主持人移出房间', en: 'You were removed from the room' },
+  'net.roomClosed': { zh: '房间已关闭（主持人关闭了房间）', en: 'Room closed (the host closed the room)' },
+  'net.shutdown': { zh: '中继已重启，房间已不存在', en: 'The relay restarted and the room no longer exists' },
+  'net.resumeFailed': { zh: '与中继的房间连接已失效，已返回菜单', en: 'The room connection is lost — returning to the menu' },
+  'net.reconnecting': { zh: '连接断开，正在重连…', en: 'Connection lost — reconnecting…' },
 
   'reactions.title': { zh: '现场反应', en: 'Live reactions' },
   'chat.placeholder': { zh: '发一条弹幕…', en: 'Send a message…' },

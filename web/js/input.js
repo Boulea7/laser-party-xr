@@ -51,6 +51,7 @@ export class InputManager {
     this.xrActive = false;
     this.xrFrame = null;
     this._menuPrev = new Map(); // inputSource index -> menu button pressed
+    this._confirmPrev = new Map(); // inputSource index -> pinch/trigger pressed
     this._handPose = {
       head: { x: 0, y: 0 },
       handL: null, handR: null,
@@ -181,6 +182,12 @@ export class InputManager {
   // ---- WebXR --------------------------------------------------------------
 
   async startXR(mode, { onSessionEnd } = {}) {
+    // The session stays alive across hot-seat turns; the calibration/summary
+    // cards live in the same #app dom-overlay root. Reusing the session avoids
+    // requesting a second XR session while one is active (review R0#2).
+    if (this.xrSession && this.xrSession.ended === false) {
+      return this.xrSession;
+    }
     const baseInit = {
       optionalFeatures: ['local-floor', 'hand-tracking'],
     };
@@ -189,7 +196,9 @@ export class InputManager {
       session = await this.scene.enterXR(mode, {
         ...baseInit,
         optionalFeatures: [...baseInit.optionalFeatures, 'dom-overlay'],
-        domOverlay: { root: document.getElementById('hud') || document.body },
+        // #app wraps stage + topbar + screens + HUD, so calibration and
+        // summary remain visible in-headset between rounds.
+        domOverlay: { root: document.getElementById('app') || document.body },
       });
     } catch (err) {
       // dom-overlay / feature negotiation can fail on some runtimes; retry bare.
@@ -253,8 +262,11 @@ export class InputManager {
       const menuPressed = this._pollMenuButton(src, idx);
       if (menuPressed) this.onPauseToggle({ source: 'xr-menu' });
 
+      let confirmPressed = false;
       if (src.hand) {
         this._sampleHandTracking(src, frame, refSpace, side);
+        // Hand pinch (thumb-index distance) is the confirm gesture.
+        confirmPressed = Boolean(this._handPose[`pinch${side}`]);
       } else if (src.gripSpace) {
         try {
           const grip = frame.getPose(src.gripSpace, refSpace);
@@ -264,12 +276,30 @@ export class InputManager {
             this._handPose[`ctrl${side}`] = true;
             const trigger = src.gamepad?.buttons?.[0]?.pressed;
             this._handPose[`pinch${side}`] = !!trigger;
+            confirmPressed = !!trigger;
           }
         } catch { /* pose unavailable this frame */ }
+      }
+      // Rising edge of pinch/trigger drives the contextual confirm (calibration,
+      // summary Next, resume) — review R0#2.
+      if (this._pollConfirm(idx, confirmPressed)) {
+        this.onConfirm({ source: 'xr-pinch', handedness: side });
       }
       idx++;
     }
     this.onPose(this._handPose);
+  }
+
+  // Rising edge on pinch distance / controller trigger.
+  _pollConfirm(sourceIndex, pressed) {
+    const prev = this._confirmPrev.get(sourceIndex) || false;
+    this._confirmPrev.set(sourceIndex, Boolean(pressed));
+    return Boolean(pressed) && !prev;
+  }
+
+  // Force the next XR frame to re-run plane calibration (new hot-seat player).
+  resetXrCalibration() {
+    if (this.scene?.frame) this.scene.frame._xrCalibrated = false;
   }
 
   _setHand(side, xy) {

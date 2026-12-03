@@ -105,7 +105,7 @@ class App {
     window.addEventListener('pointerdown', unlock, { once: false });
     window.addEventListener('keydown', unlock, { once: false });
 
-    // 3D stage (failure must not take down the DOM shell).
+    // 3D stage (failure must not take down the DOM shell or the game clock).
     try {
       const canvas = document.getElementById('three-canvas');
       this.scene = new LaserScene(canvas).init();
@@ -114,6 +114,10 @@ class App {
       console.error('[app] WebGL stage init failed', err);
       const fb = document.getElementById('stage-fallback');
       if (fb) { fb.hidden = false; fb.textContent = 'WebGL 不可用，激光舞台无法渲染；请使用支持 WebGL2 的浏览器。'; }
+      // The frame driver must start independently of scene construction so the
+      // engine tick + HUD still run on WebGL2-less devices (review R2#13).
+      const fallbackLoop = (now) => { this.frame(now); requestAnimationFrame(fallbackLoop); };
+      requestAnimationFrame(fallbackLoop);
     }
 
     this.input = new InputManager({
@@ -197,6 +201,7 @@ class App {
     net.addEventListener('room.closed', (e) => {
       const reason = e.detail.payload?.reason || '';
       this.net.clearSavedRoom();
+      this.net.room = null;
       this.room = null;
       this.engine = null;
       this.inRound = false;
@@ -204,9 +209,11 @@ class App {
       this.ui.setPaused(false);
       this.ui.hideSummary();
       this.ui.showHud(false);
-      this.ui.toast(reason === 'shutdown' ? 'relay shutdown' : this.t('lobby.leave'), 'warn', 3600);
+      // Map the relay close reason to proper bilingual copy (review R0#16).
+      this.ui.toast(reason === 'shutdown' ? this.t('net.shutdown') : this.t('net.roomClosed'), 'warn', 3600);
       this.enterMenu();
     });
+    net.addEventListener('resume-failed', (e) => this.onResumeFailed(e.detail));
     net.addEventListener('error', (e) => {
       if (e.detail.__consumed) return;
       const p = e.detail.payload || {};
@@ -244,6 +251,28 @@ class App {
     }
     this.enterMenu();
     this._maybeQaAuto();
+  }
+
+  // Auto-reconnect resume was rejected because the in-memory room is gone
+  // (relay restart) or the saved token is invalid. Stop the resume cycle and
+  // return to the menu with a notice instead of looping host.resume forever
+  // (review R2#8).
+  onResumeFailed(detail = {}) {
+    const code = detail.code || '';
+    if (!['ROOM_NOT_FOUND', 'BAD_TOKEN', 'PROTOCOL_VERSION'].includes(code)) return;
+    console.warn('[app] host resume failed after reconnect:', code);
+    this.net.clearSavedRoom();
+    this.net.room = null;
+    this.room = null;
+    this.engine = null;
+    this.inRound = false;
+    this.summaryOpen = false;
+    this.paused = false;
+    this.ui.setPaused(false);
+    this.ui.hideSummary();
+    this.ui.showHud(false);
+    this.enterMenu();
+    this.ui.toast(this.t('net.resumeFailed'), 'warn', 4200);
   }
 
   // ---- screens ------------------------------------------------------------
@@ -429,6 +458,26 @@ class App {
     setTimeout(() => location.reload(), 700);
   }
 
+  _lobbyConfigPayload() {
+    return {
+      difficulty: this.config.difficulty, duration: Number(this.config.duration),
+      seated: !!this.config.seated, autoDirector: !!this.config.autoDirector,
+      progressive: !!this.config.progressive, allPatterns: !!this.config.allPatterns,
+      turnsPerPlayer: Number(this.config.turnsPerPlayer), lang: getLang(),
+    };
+  }
+
+  // Send lobby.config (which also carries the authoritative turn order and
+  // makes the relay update Member.TurnIndex + broadcast roster). Debounced so
+  // rapid up/down clicks produce one frame (review R0#10/R2#11).
+  _sendLobbyConfigDebounced() {
+    clearTimeout(this._lobbyConfigTimer);
+    this._lobbyConfigTimer = setTimeout(() => {
+      try { this.net.sendLobbyConfig(this._lobbyConfigPayload(), this.turnOrderIds); }
+      catch { /* reconnect will resync via roster */ }
+    }, 220);
+  }
+
   lobbyConfigChange(patch) {
     this.config = { ...this.config, ...patch };
     this.saveSettings();
@@ -436,12 +485,7 @@ class App {
     if (patch.headSensitivity !== undefined) this.input?.setSensitivity(patch.headSensitivity);
     if (patch.reducedMotion !== undefined) document.body.classList.toggle('reduced-motion', !!patch.reducedMotion);
     try {
-      this.net.sendLobbyConfig({
-        difficulty: this.config.difficulty, duration: Number(this.config.duration),
-        seated: !!this.config.seated, autoDirector: !!this.config.autoDirector,
-        progressive: !!this.config.progressive, allPatterns: !!this.config.allPatterns,
-        turnsPerPlayer: Number(this.config.turnsPerPlayer), lang: getLang(),
-      }, this.turnOrderIds);
+      this.net.sendLobbyConfig(this._lobbyConfigPayload(), this.turnOrderIds);
     } catch { /* reconnect will resync via roster */ }
     this._renderLobby();
   }
@@ -455,6 +499,8 @@ class App {
     this.turnOrderIds = ids;
     audio.play('ui_tap');
     this._renderLobby();
+    // The relay/phones only learn the new order through lobby.config.
+    this._sendLobbyConfigDebounced();
   }
 
   kickMember(memberId) {
@@ -527,6 +573,9 @@ class App {
     this.summaryOpen = false;
     this.paused = false;
     this.input?.resetPose();
+    // Each hot-seat player may stand at a slightly different spot; re-run the
+    // plane calibration from the next XR viewer pose.
+    this.input?.resetXrCalibration?.();
     this.input?.setEnabled(true);
     this.beginRound();
   }
@@ -582,19 +631,21 @@ class App {
   // ---- frame loop ---------------------------------------------------------
 
   frame(time, xrFrame) {
-    if (!this.scene) return;
     const now = typeof time === 'number' ? time : performance.now();
     let dtMs = this._lastFrame ? now - this._lastFrame : 16.7;
     this._lastFrame = now;
     dtMs = Math.max(0, Math.min(100, dtMs));
 
+    // Sample input every frame (not only inside a round) so XR pinch/trigger
+    // rising edges can confirm the calibration card between turns.
+    this.input?.sample(dtMs, xrFrame);
+
     if (this.inRound && this.engine) {
-      this.input?.sample(dtMs, xrFrame);
       if (!this.engine.paused && !this.engine.finished) {
         this.engine.tick(dtMs);
       }
       const view = this.engine.view();
-      this.scene.update(view, dtMs);
+      this.scene?.update(view, dtMs);
 
       this._hudAccum += dtMs;
       if (this._hudAccum >= 83) {
@@ -606,10 +657,10 @@ class App {
         this._stateAccum = 0;
         this.broadcastState();
       }
-    } else {
+    } else if (this.scene) {
       this.scene.update({ phase: 'idle', wave: null, pose: null }, dtMs);
     }
-    this.scene.render();
+    this.scene?.render();
   }
 
   broadcastState() {
@@ -727,6 +778,7 @@ class App {
 
     ev.summary.results = [result];
     ev.summary.roundId = eng.roundId;
+    ev.summary.roundNumber = ps.cursor + 1;
     ev.summary.nextPlayerId = nextId || '';
     ev.summary.nextPlayerName = nextRunner?.name || '';
     ev.summary.championId = champion?.memberId || '';
@@ -747,11 +799,61 @@ class App {
       isLastTurn: isLast,
       champion: isLast ? champion : null,
       director: dir || null,
+      hostId: this.net.room?.memberId || this.roster.hostId || '',
+      turnNumber: ps.cursor + 1,
     };
     this.ui.renderSummary(this._lastSummaryData);
   }
 
+  // Share the round result from the headset summary card (review R0#13):
+  // native share sheet where available, clipboard fallback with a bilingual
+  // score text.
+  async shareSummary() {
+    const data = this._lastSummaryData;
+    const sum = data?.summary || this.currentSummary;
+    const me = data?.result;
+    if (!sum || !me) return;
+    const code = this.net.room?.code || '';
+    const text = this.t('sum.shareText', {
+      round: sum.roundNumber || data?.turnNumber || 1,
+      score: me.score ?? 0,
+      combo: me.maxCombo ?? 0,
+      code: code || '----',
+    });
+    const title = this.t('sum.shareTitle');
+    try { audio.unlock().catch(() => {}); } catch { /* ignore */ }
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text });
+        audio.play('ui_confirm');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    let ok = false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch { /* fall through */ }
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    this.ui.toast(ok ? this.t('sum.shareCopied') : this.t('toast.copyFailed') || 'Copy failed', ok ? 'ok' : 'error');
+    audio.play(ok ? 'ui_confirm' : 'error_deny');
+  }
+
   onSummaryAction(action) {
+    if (action === 'share') { this.shareSummary(); return; }
     audio.play('ui_tap');
     this.ui.hideSummary();
     this.summaryOpen = false;
@@ -854,27 +956,23 @@ class App {
   }
 
   quitToLobby() {
-    if (!this.inRound) { this.ui.setPaused(false); this.ui.showScreen('lobby'); return; }
-    // Settle the partial round into the party ledger and tell phones.
-    if (this.engine && !this.engine.finished) {
-      const eng = this.engine;
-      const s = eng.scorer.summary();
-      const result = {
-        memberId: eng.player.memberId, name: eng.player.name, color: eng.player.color,
-        score: s.score, maxCombo: s.maxCombo, near: s.near, close: s.close,
-        hits: s.hits, waves: s.waves, survivedMs: Math.round(eng.elapsedMs), rank: 0, newRecord: false,
-      };
-      const fakeEnd = { kind: 'round-end', reason: 'aborted', summary: { roundId: eng.roundId, reason: 'aborted', results: [result], operator: null } };
-      try { this.handleRoundEnd(fakeEnd); } catch (e) { console.error('abort settle', e); }
-      // handleRoundEnd opens the summary card; close it for the lobby path.
-      this.ui.hideSummary();
-      this.summaryOpen = false;
-      this.partyState.cursor = Math.min(this.partyState.queue.length, this.partyState.cursor + 1);
-    }
+    if (!this.inRound) { this.ui.setPaused(false); this.ui.showScreen('lobby'); this._renderLobby(); return; }
+    // Score-integrity fix (review R0#3): the pause "Back to lobby" action must
+    // confirm first. On confirm the partial round is DISCARDED — no party ledger
+    // mutation and no aborted summary forwarded to phones — matching the
+    // existing pause.quitConfirm copy ("当前得分将不计入总榜"). The turn slot
+    // is advanced so the hot-seat queue continues with the next player.
+    if (!window.confirm(this.t('pause.quitConfirm'))) return;
     this.ui.setPaused(false);
+    const ps = this.partyState;
+    if (this.engine && !this.engine.finished) {
+      this.engine.abort?.();
+    }
+    this.summaryOpen = false;
+    ps.cursor = Math.min(ps.queue.length, ps.cursor + 1);
     this._teardownRound();
-    if (this.partyState.cursor >= this.partyState.queue.length && this.partyState.queue.length) {
-      this.partyState.finished = true;
+    if (ps.cursor >= ps.queue.length && ps.queue.length) {
+      ps.finished = true;
       this._showStandings();
     } else {
       this.enterLobby();
@@ -919,7 +1017,10 @@ class App {
           if (p.mode) control.mode = p.mode;
           const res = eng.requestPattern(p.patternId, { source: 'op', memberId: env.from, control });
           ack = { ...ack, ok: res.ok, reason: res.reason, fairnessFallback: !!res.fairnessFallback, waveId: res.waveId, patternId: p.patternId };
-          if (res.ok) audio.play('pattern_activate', { rate: 1 });
+          // Acceptance is only a soft tick; the real pattern_activate cue plays
+          // when the wave actually reaches activation (handleEngineEvent 'wave'),
+          // so the sound no longer fires before the telegraph (review R0#12).
+          if (res.ok) audio.play('ui_tap', { rate: 1.5, gain: 0.45 });
           else audio.play('error_deny');
           break;
         }

@@ -14,8 +14,8 @@ export class PhoneStore {
     this.connStatus = 'idle'; // idle|connecting|open|reconnecting|closed|closedByUser|error
     this.connInfo = { attempt: 0, delay: 0, code: 0 };
     this.session = {
-      code: '', token: '', pairCode: '', memberId: '', role: 'viewer',
-      name: '', lang: 'zh', relay: '',
+      code: '', token: '', pairCode: '', memberId: '', memberToken: '',
+      role: 'viewer', name: '', lang: 'zh', relay: '',
     };
     this.kicked = false;
     this.roomClosed = null; // {reason} | null
@@ -143,7 +143,9 @@ export class PhoneStore {
         this.roundEnd = null;
         this.summary = null;
         this.yourTurnDismissedRound = null;
-        this.addFeed({ type: 'round-start', ...p });
+        // The host's round.start payload carries no timestamp; stamp ingestion
+        // time so the feed formatter never renders "Invalid Date".
+        this.addFeed({ type: 'round-start', ...p, at: Date.now() });
         this.emit('round-start');
         break;
       case 'state':
@@ -155,9 +157,12 @@ export class PhoneStore {
         break;
       case 'state.full':
         this.state = p;
-        if (Array.isArray(p.events)) {
+        // The host replays its capped event log under `eventLog`; older builds
+        // (and the store tests) used `events`. Accept both.
+        const replayLog = Array.isArray(p.eventLog) ? p.eventLog : p.events;
+        if (Array.isArray(replayLog)) {
           // Host may include recent event log; merge any we missed.
-          for (const ev of p.events) this._ingestGameEvent(ev);
+          for (const ev of replayLog) this._ingestGameEvent(ev);
         }
         this.emit('state');
         break;
@@ -189,6 +194,10 @@ export class PhoneStore {
 
   _handleJoined(p) {
     this.session.memberId = p.memberId || this.session.memberId;
+    // The relay issues a fresh per-member token on every new membership; on
+    // reconnect reuse it must echo the same token. Never overwrite a known
+    // token with an empty payload.
+    if (p.memberToken) this.session.memberToken = p.memberToken;
     this.session.code = p.code || this.session.code;
     if (p.role) this.session.role = p.role;
     this.kicked = false;
@@ -250,6 +259,11 @@ export class PhoneStore {
       if (p.summary) {
         this.summary = p.summary;
         this._accumulateStandings(p.summary);
+        // The host forwards round-end with the enriched summary nested (it may
+        // also send a dedicated `summary` event). The phone navigation only
+        // listens for the `summary` store signal, so emit it here too; the
+        // standings idempotency key makes the duplicate dedicated event safe.
+        this.emit('summary');
       }
     }
     this.addFeed({ type: 'event', ...p, at: Date.now() });
@@ -311,6 +325,12 @@ export class PhoneStore {
       this.toast(key, {}, reason === 'fairness-fallback' ? 'warn' : 'error');
       this.emit('op-ack');
     } else {
+      // The host queues the safe wave but flags that the fairness guard
+      // substituted a pattern; GDD §7.3.3 requires the operator notice even
+      // though the intent was accepted.
+      if (p.fairnessFallback) {
+        this.toast('op.fairnessFallback', {}, 'warn');
+      }
       this.emit('op-ack');
     }
   }

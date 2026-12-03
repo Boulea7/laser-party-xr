@@ -219,6 +219,12 @@ type JoinPayload struct {
 	// MemberID is an optional reconnect hint: a phone that already holds its
 	// member id reuses the seat/nickname instead of creating a new member.
 	MemberID string `json:"memberId"`
+	// MemberToken is the per-member credential issued in Joined. Whenever
+	// MemberID is presented on (re)join it must match the stored hash, so a
+	// room credential holder cannot reuse another member's id (notably the
+	// host id). The host itself authenticates with the room token via
+	// host.resume and never uses a member token.
+	MemberToken string `json:"memberToken,omitempty"`
 }
 
 // HostResumePayload is the "host.resume" payload (GDD §12.5).
@@ -301,9 +307,10 @@ type CreatedPayload struct {
 
 // JoinedPayload wraps RosterPayload with the joining member's identity.
 type JoinedPayload struct {
-	MemberID string `json:"memberId"`
-	Code     string `json:"code"`
-	Role     string `json:"role"`
+	MemberID    string `json:"memberId"`
+	MemberToken string `json:"memberToken,omitempty"`
+	Code        string `json:"code"`
+	Role        string `json:"role"`
 	RosterPayload
 }
 

@@ -6,7 +6,7 @@
 :root {
   --ink: #1f2937;
   --ink-soft: #6b7280;
-  --ink-faint: #9aa3b2;
+  --ink-faint: #76809a;
   --glass: rgba(255, 255, 255, 0.72);
   --glass-strong: rgba(255, 255, 255, 0.88);
   --glass-border: rgba(255, 255, 255, 0.9);
@@ -141,8 +141,11 @@ button { touch-action: manipulation; }
 }
 .room-chip strong { font-size: 15px; letter-spacing: 2.5px; font-weight: 900; }
 .room-chip .icon-btn { width: 28px; height: 28px; min-height: 28px; font-size: 13px; }
+/* Expand the visual 28 px copy button to a >=44 px touch target. */
+.room-chip .icon-btn::before { inset: -8px; }
 
 .icon-btn {
+  position: relative;
   width: 40px; height: 40px; min-height: 40px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.65);
@@ -152,8 +155,11 @@ button { touch-action: manipulation; }
   cursor: pointer; font-size: 16px; line-height: 1;
   transition: transform 0.18s var(--ease-out), background 0.2s;
 }
+/* Invisible hit-area extension: keeps the 40 px visual glyph but a 44 px
+   touch box (project accessibility minimum, GDD §10.4). */
+.icon-btn::before { content: ""; position: absolute; inset: -2px; border-radius: inherit; }
 .icon-btn:active { transform: scale(0.9); }
-.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn svg { width: 18px; height: 18px; position: relative; }
 .pill-btn {
   min-height: 38px; padding: 0 14px;
   border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.9);
@@ -357,7 +363,7 @@ button { touch-action: manipulation; }
 .member-sub { font-size: 11.5px; color: var(--ink-faint); margin-top: 1px; }
 .member-tags { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .badge { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-.badge-host { background: var(--ink); color: #fff; }
+.badge-host { background: linear-gradient(135deg, var(--laser-red), var(--laser-amber)); color: #fff; box-shadow: 0 2px 8px rgba(255, 90, 82, 0.35); }
 .badge-op { background: rgba(255, 90, 82, 0.12); color: var(--laser-red-deep); }
 .badge-viewer { background: var(--accent-soft); color: var(--accent); }
 .presence-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
@@ -452,15 +458,17 @@ button { touch-action: manipulation; }
 }
 .pattern-controls { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 2px 2px; }
 .ctrl-btn {
-  flex: 1 1 auto; min-height: 34px; padding: 4px 8px;
-  font-size: 11.5px; font-weight: 800; border-radius: 10px;
+  flex: 1 1 auto; min-height: 40px; padding: 6px 10px;
+  font-size: 12px; font-weight: 800; border-radius: 12px;
   border: 1px solid rgba(31, 41, 55, 0.1);
   background: rgba(255, 255, 255, 0.82); color: var(--ink-soft);
   cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 }
 .ctrl-btn:active { transform: scale(0.94); }
 .ctrl-btn.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .ctrl-btn.is-cooling { opacity: 0.5; }
+.ctrl-btn.is-phase-locked { opacity: 0.45; }
 
 /* ---- sweep pad + slider ------------------------------------------------- */
 .sweep-row { display: flex; gap: 18px; align-items: center; }
@@ -500,7 +508,7 @@ button { touch-action: manipulation; }
 .sweep-slider::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); }
 .sweep-slider:disabled { opacity: 0.45; }
 .sweep-labels { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--ink-soft); }
-.sweep-center-btn { border: none; background: none; color: var(--accent); font-weight: 800; font-size: 12px; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+.sweep-center-btn { border: none; background: none; color: var(--accent); font-weight: 800; font-size: 12.5px; padding: 4px 12px; min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; }
 .tilt-btn { min-height: 42px; font-size: 13px; }
 .tilt-btn.is-on { background: rgba(43, 143, 174, 0.12); color: var(--slow-cyan-deep); }
 
@@ -731,6 +739,89 @@ button { touch-action: manipulation; }
 .end-card h2 { font-size: 24px; margin: 14px 0 8px; }
 .end-card p { font-size: 14.5px; color: var(--ink-soft); line-height: 1.7; margin: 0 0 20px; }
 
+/* ---- SVG icon chrome (replaces color emoji in UI chrome) ------------------ */
+.role-icon svg { width: 30px; height: 30px; color: var(--laser-red-deep); }
+.role-card.role-viewer .role-icon svg { color: var(--accent); }
+.runner-card .runner-icon svg { width: 26px; height: 26px; color: #15803d; }
+.nav-btn .nav-icon { display: inline-grid; place-items: center; }
+.nav-btn .nav-icon svg { width: 22px; height: 22px; }
+.nav-btn.is-active .nav-icon svg { color: var(--accent); }
+.your-turn-emoji { display: grid; place-items: center; }
+.your-turn-emoji svg { width: 64px; height: 64px; color: var(--accent); }
+.end-emoji { display: grid; place-items: center; }
+.end-emoji svg { width: 56px; height: 56px; }
+.view-closed .end-emoji { color: var(--laser-red-deep); }
+.view-kicked .end-emoji { color: var(--ink-soft); }
+.energy-label { display: inline-flex; align-items: center; gap: 6px; }
+.energy-label svg { width: 16px; height: 16px; color: var(--laser-red); }
+.icon-bolt { width: 11px; height: 11px; flex: none; }
+.pattern-cost { display: inline-flex; align-items: center; gap: 3px; }
+.pattern-cost .icon-bolt { width: 10px; height: 10px; color: var(--laser-amber-deep); }
+.pattern-trigger.is-low-energy .pattern-cost .icon-bolt { color: var(--laser-red-deep); }
+.tilt-btn svg { width: 17px; height: 17px; }
+
+/* ---- pattern schematics + cooldown ring wrap ----------------------------- */
+.pattern-schematic-wrap {
+  position: absolute; top: 6px; right: 6px;
+  width: 44px; height: 44px;
+}
+.pattern-schematic {
+  position: absolute; left: 5px; top: 5px;
+  width: 34px; height: 34px;
+  color: var(--laser-red);
+  opacity: 0.92;
+}
+.pattern-schematic .sch-amber { stroke: var(--laser-amber); }
+.pattern-schematic .sch-amber-fill { fill: var(--laser-amber); stroke: none; }
+.pattern-schematic .sch-window { fill: rgba(47, 107, 255, 0.12); stroke: var(--accent); }
+.pattern-schematic-wrap .cd-ring {
+  position: absolute; inset: 0; top: auto; right: auto;
+  width: 100%; height: 100%;
+}
+.pattern-schematic-wrap .cd-label {
+  position: absolute; inset: 0; top: auto; right: auto;
+  width: auto; height: auto;
+}
+.queue-chip {
+  position: absolute; top: 40px; right: -6px; z-index: 3;
+  font-size: 9.5px; font-weight: 900; letter-spacing: 0.3px;
+  color: #fff; white-space: nowrap;
+  background: linear-gradient(135deg, var(--laser-red), var(--laser-amber));
+  padding: 2px 7px; border-radius: 999px;
+  box-shadow: 0 3px 8px rgba(217, 72, 65, 0.4);
+}
+.pattern-trigger.is-phase-locked { opacity: 0.6; }
+.pattern-trigger.is-phase-locked .pattern-schematic { opacity: 0.5; }
+.pattern-trigger.is-current { box-shadow: 0 0 0 2px rgba(255, 90, 82, 0.45); }
+
+/* ---- summary card rework ------------------------------------------------ */
+.summary-head {
+  display: flex; align-items: center; justify-content: center;
+  gap: 14px; text-align: left; margin-bottom: 2px;
+}
+.summary-head .summary-avatar {
+  width: 64px; height: 64px; margin: 0; font-size: 26px;
+  flex: none;
+}
+.summary-head-text { min-width: 0; }
+.summary-head-text h2 { margin: 0; font-size: 23px; text-align: left; }
+.summary-runner {
+  margin: 3px 0 0; font-size: 13.5px; font-weight: 800;
+  color: var(--ink-soft); text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.summary-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.summary-line { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.summary-line svg { width: 16px; height: 16px; flex: none; }
+.summary-line.next-line svg { color: var(--accent); }
+.summary-record { display: inline-flex; align-items: center; gap: 6px; }
+.summary-record svg { width: 15px; height: 15px; }
+.summary-line.your-turn-banner {
+  background: rgba(34, 197, 94, 0.12); color: #15803d;
+  font-size: 15px;
+}
+.summary-line.your-turn-banner svg { color: #15803d; width: 18px; height: 18px; }
+
 /* ---- animations --------------------------------------------------------- */
 @keyframes viewIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes cardIn { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -771,11 +862,16 @@ button { touch-action: manipulation; }
   .room-chip { padding: 4px 6px 4px 10px; gap: 4px; }
   .room-chip > span { display: none; }
   .room-chip strong { font-size: 14px; letter-spacing: 2px; }
+  /* Visual glyphs stay compact; the ::before hit extension reaches 44 px. */
   .icon-btn { width: 36px; height: 36px; min-height: 36px; }
-  .pill-btn { min-height: 34px; padding: 0 12px; font-size: 12.5px; }
+  .icon-btn::before { inset: -4px; }
+  .pill-btn { min-height: 44px; padding: 0 14px; font-size: 12.5px; }
   .conn-dot { width: 9px; height: 9px; }
   .reaction-row { gap: 6px; }
   .reaction-btn { min-height: 48px; font-size: 21px; }
+  /* Mid-round control buttons keep the 44 px minimum touch height. */
+  .ctrl-btn { min-height: 44px; font-size: 12.5px; }
+  .sweep-center-btn { min-height: 44px; }
 }
 
 /* Short landscape phones: allow scroll, tighten hero */

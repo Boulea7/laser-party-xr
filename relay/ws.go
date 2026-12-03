@@ -263,9 +263,11 @@ func (s *Server) handleConnEnd(c *Conn) {
 
 	room.mu.Lock()
 	stillBound := member.Conn == c
+	role := member.Role
 	if stillBound {
 		member.Online = false
 		member.Conn = nil
+		member.OfflineAt = time.Now()
 		if member.Role == RoleHost {
 			room.LastHostSeen = time.Now()
 		}
@@ -277,7 +279,7 @@ func (s *Server) handleConnEnd(c *Conn) {
 	}
 	room.broadcastPresence(member.ID, false)
 	room.broadcastRoster()
-	s.log.Printf("member disconnected code=%s member=%s role=%s", room.Code, member.ID, member.Role)
+	s.log.Printf("member disconnected code=%s member=%s role=%s", room.Code, member.ID, role)
 }
 
 // ---- dispatch -----------------------------------------------------------
@@ -476,17 +478,52 @@ func (s *Server) handleJoin(c *Conn, env Envelope) {
 	name := sanitizeName(p.Name, "Player")
 
 	room.mu.Lock()
+	// Reap long-gone members and release an abandoned operator seat before
+	// identity resolution, so stale records neither lock the operator seat nor
+	// count against capacity. The final roster broadcast below publishes any
+	// role/removal changes.
+	room.reapOfflineMembersLocked(now, s.opts.MemberOfflineGrace, s.opts.OperatorSeatGrace)
+
 	var member *Member
 	reused := false
+	issuedToken := ""
 	if p.MemberID != "" {
 		if existing := room.Members[p.MemberID]; existing != nil {
+			// The host identity is bound to the room token and resumes via
+			// host.resume; a phone join must never attach to the host record
+			// even if it knows the host id (roster exposes all ids).
+			if existing.Role == RoleHost || existing.ID == room.HostID {
+				room.mu.Unlock()
+				s.hub.RecordJoinFailure(c.remoteIP, now)
+				s.sendConnError(c, ErrBadToken, "host identity must resume via host.resume", "")
+				return
+			}
+			// MemberID alone is not a credential: the per-member token issued
+			// at first join must match the stored hash (constant-time).
+			if !tokenMatches(existing.TokenHash, p.MemberToken) {
+				room.mu.Unlock()
+				s.hub.RecordJoinFailure(c.remoteIP, now)
+				s.sendConnError(c, ErrBadToken, "member credential does not match memberId", "")
+				return
+			}
 			member = existing
 			reused = true
 		}
+		// A MemberID with no matching record (reaped after the grace window or
+		// kicked) falls through to a fresh seat; the client adopts the new
+		// memberId/token from the Joined payload.
 	}
 
 	if member == nil {
-		if s.opts.MaxMembers > 0 && len(room.Members) >= s.opts.MaxMembers {
+		// Capacity counts currently online participants; retained offline
+		// members are reaped by the janitor and do not permanently hold seats.
+		onlineCount := 0
+		for _, m := range room.Members {
+			if m.Online {
+				onlineCount++
+			}
+		}
+		if s.opts.MaxMembers > 0 && onlineCount >= s.opts.MaxMembers {
 			room.mu.Unlock()
 			s.sendConnError(c, ErrRoomFull, "room is full", "")
 			return
@@ -499,6 +536,7 @@ func (s *Server) handleJoin(c *Conn, env Envelope) {
 				return
 			}
 		}
+		issuedToken = newRoomToken()
 		member = &Member{
 			ID:        newMemberID("p-"),
 			Name:      name,
@@ -508,13 +546,15 @@ func (s *Server) handleJoin(c *Conn, env Envelope) {
 			Color:     memberColors[len(room.Members)%len(memberColors)],
 			TurnIndex: room.nextTurnIndexLocked(),
 			JoinedAt:  time.Now(),
+			TokenHash: hashToken(issuedToken),
 			chatWin:   newWindowCounter(s.opts.ChatWindow, s.opts.ChatMax),
 			opBucket:  newTokenBucket(s.opts.OpIntentRate, s.opts.OpIntentBurst),
 		}
 		room.Members[member.ID] = member
 	} else {
-		// Reconnect / re-join: validate any role change before touching the
-		// existing connection so a rejected switch does not drop the old one.
+		// Reconnect / re-join with a verified member credential. Validate any
+		// role change before touching the existing connection so a rejected
+		// switch does not drop the old one.
 		if role == RoleOperator && member.Role != RoleOperator {
 			if op := room.operatorLocked(); op != nil && op.ID != member.ID {
 				opName := op.Name
@@ -529,6 +569,7 @@ func (s *Server) handleJoin(c *Conn, env Envelope) {
 		member.Name = name
 		member.Client = client
 		member.Lang = lang
+		member.OfflineAt = time.Time{}
 		if member.Conn != nil && member.Conn != c {
 			old := member.Conn
 			old.enqueueClose(websocket.CloseNormalClosure, "replaced by reconnect")
@@ -537,6 +578,7 @@ func (s *Server) handleJoin(c *Conn, env Envelope) {
 
 	member.Conn = c
 	member.Online = true
+	member.OfflineAt = time.Time{}
 	c.room = room
 	c.member = member
 	c.authed = true
@@ -549,6 +591,7 @@ func (s *Server) handleJoin(c *Conn, env Envelope) {
 
 	joined := JoinedPayload{
 		MemberID:      memberID,
+		MemberToken:   issuedToken, // plaintext exactly once, only for new seats
 		Code:          room.Code,
 		Role:          roleOut,
 		RosterPayload: roster,
@@ -558,8 +601,8 @@ func (s *Server) handleJoin(c *Conn, env Envelope) {
 	if reused {
 		room.broadcastPresence(memberID, true)
 	}
-	s.log.Printf("member joined code=%s member=%s role=%s reused=%v ip=%s",
-		room.Code, memberID, roleOut, reused, c.remoteIP)
+	s.log.Printf("member joined code=%s member=%s role=%s reused=%v tokenIssued=%v ip=%s",
+		room.Code, memberID, roleOut, reused, issuedToken != "", c.remoteIP)
 }
 
 // ---- host resume after page reload -------------------------------------
@@ -605,6 +648,8 @@ func (s *Server) handleHostResume(c *Conn, env Envelope) {
 	}
 	host.Conn = c
 	host.Online = true
+	host.Role = RoleHost // defensive: the host record must never be role-mutated
+	host.OfflineAt = time.Time{}
 	room.LastHostSeen = time.Now()
 	room.mu.Unlock()
 
@@ -691,7 +736,7 @@ func sanitizeChat(text string) string {
 func (s *Server) handleOpIntent(c *Conn, env Envelope) {
 	member := c.member
 	room := c.room
-	if member.Role != RoleOperator {
+	if room.roleOf(member) != RoleOperator {
 		s.sendConnError(c, ErrForbidden, "only the laser operator may send op.intent", "")
 		return
 	}
@@ -710,15 +755,21 @@ func (s *Server) handleOpIntent(c *Conn, env Envelope) {
 		s.sendConnError(c, ErrBadRequest, "invalid op.action", "")
 		return
 	}
-	if p.Action == "pattern" && p.PatternID != "" && !patternIDPattern.MatchString(p.PatternID) {
+	// patternId may ride along on any action (queued triggers, future intents);
+	// validate the shape uniformly instead of only on action=="pattern".
+	if p.PatternID != "" && !patternIDPattern.MatchString(p.PatternID) {
 		s.sendConnError(c, ErrBadRequest, "invalid patternId", "")
 		return
 	}
-	host := room.hostMember()
-	if host == nil || host.Conn == nil {
+	if p.Action == "pattern" && p.PatternID == "" {
+		s.sendConnError(c, ErrBadRequest, "pattern action requires patternId", "")
+		return
+	}
+	if room.hostConn() == nil {
 		s.sendConnError(c, ErrBadState, "host is offline", "")
 		return
 	}
+	host := room.hostMember()
 	// Relay routes operator intents to the authoritative host regardless of
 	// the client-supplied "to"; the host applies fairness checks.
 	room.sendTo(host, Envelope{
@@ -731,11 +782,11 @@ func (s *Server) handleOpIntent(c *Conn, env Envelope) {
 
 func (s *Server) handleSyncRequest(c *Conn, env Envelope) {
 	room := c.room
-	host := room.hostMember()
-	if host == nil || host.Conn == nil {
+	if room.hostConn() == nil {
 		s.sendConnError(c, ErrBadState, "host is offline", "")
 		return
 	}
+	host := room.hostMember()
 	room.sendTo(host, Envelope{
 		T:       MsgSyncRequest,
 		From:    c.member.ID,
@@ -761,6 +812,13 @@ func (s *Server) handleRoleUpdate(c *Conn, env Envelope) {
 	room := c.room
 	member := c.member
 	room.mu.Lock()
+	// The host identity is fixed for the room lifetime; a host connection must
+	// not be able to downgrade itself into the operator/viewer seat table.
+	if member.Role == RoleHost || member.ID == room.HostID {
+		room.mu.Unlock()
+		s.sendConnError(c, ErrForbidden, "the host role cannot be changed", "")
+		return
+	}
 	if role == RoleOperator && member.Role != RoleOperator {
 		if op := room.operatorLocked(); op != nil && op.ID != member.ID {
 			opName := op.Name
@@ -780,7 +838,7 @@ func (s *Server) handleRoleUpdate(c *Conn, env Envelope) {
 
 func (s *Server) handleHostMessage(c *Conn, env Envelope) {
 	room := c.room
-	if c.member.Role != RoleHost || c.member.ID != room.HostID {
+	if !room.isHostMember(c.member) {
 		s.sendConnError(c, ErrNotHost, "this message is host-only", env.T)
 		return
 	}
@@ -817,7 +875,7 @@ func (s *Server) handleHostMessage(c *Conn, env Envelope) {
 // inspect the payload; it only authenticates the sender as the room host and
 // verifies the target is a current room member.
 func (s *Server) handleHostUnicast(c *Conn, env Envelope) {
-	if c.member.Role != RoleHost || c.member.ID != c.room.HostID {
+	if !c.room.isHostMember(c.member) {
 		s.sendConnError(c, ErrNotHost, "this message is host-only", env.T)
 		return
 	}

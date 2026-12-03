@@ -32,13 +32,19 @@ function effSpeed(base, intensity, cap) {
   return Math.min(cap, base * intensity);
 }
 
-// Triangle wave in [-A, A] with constant speed v (period 4A/v).
+// Continuous triangle wave in [-A, A] with constant speed v. The period is
+// 4A/v: the centre ramps -A -> +A over 2A/v (break at u = 2A/v, the peak)
+// and +A -> -A over the next 2A/v (break at u = 4A/v, the trough). The
+// previous split at A/v and 3A/v made the value jump by ~A at every boundary
+// (a ~0.55 m teleport on the party P07 window), which broke both the visual
+// continuity and the collision fairness assumption.
 function triangle(t, A, v) {
-  const period = (4 * A) / Math.max(1e-6, v);
+  const speed = Math.max(1e-6, v);
+  const period = (4 * A) / speed;
   const u = ((t % period) + period) % period;
-  if (u < A / v) return -A + v * u; // -A -> 0? actually -A -> +A over 2A/v
-  if (u < (3 * A) / v) return A - v * (u - A / v);
-  return -A + v * (u - (3 * A) / v);
+  if (u < (2 * A) / speed) return -A + speed * u; // -A -> +A
+  if (u < (4 * A) / speed) return A - speed * (u - (2 * A) / speed); // +A -> -A
+  return -A + speed * (u - (4 * A) / speed); // wrap guard (u < period)
 }
 
 // P14 cross-tracker dynamics (shared by the live wave and the fairness
@@ -370,10 +376,14 @@ const BUILDERS = {
     const ys = [-0.7, 0, 0.7];
     const xs = [-1.1, 0, 1.1];
     const phaseOffset = 0.25; // horizontal vs vertical stagger
-    const flipShift = control.flip ? onSec : 0;
     const params = { period, onSec, offSec, ys, xs, phaseOffset };
     const activeSec = 7;
-    const powered = (t, offset) => (((t + offset + flipShift) % period) + period) % period < onSec;
+    // The flip shift is read from the live control on every sample so an
+    // operator flip intent (wave.applyControl) actually re-phases the grid.
+    const powered = (t, offset) => {
+      const flipShift = control.flip ? onSec : 0;
+      return (((t + offset + flipShift) % period) + period) % period < onSec;
+    };
     return {
       activeSec,
       params,
@@ -419,7 +429,10 @@ const BUILDERS = {
       activeSec,
       params,
       sample(t, { bias = 0 } = {}) {
-        const v = Math.max(0.15, vY + clamp(bias, -1, 1) * params.speedBias);
+        // Multiplicative ±15% speed bias (same convention as P02/P13); the
+        // previous additive `vY + bias*0.15` could swing speed by ~±33% and
+        // broke the continuity bound at triangle boundaries.
+        const v = Math.max(0.15, vY * (1 + clamp(bias, -1, 1) * params.speedBias));
         const c = triangle(t, travelAmp, v);
         return {
           beams: yOffsets.map((off, i) =>
@@ -491,11 +504,10 @@ const BUILDERS = {
     const anchors = [{ x: -0.9, y: 0.95 }, { x: 0.9, y: 0.95 }];
     const length = 1.9;
     const phi0 = rng.float(0, TAU);
-    const phaseDiff = control.mode === 'sync' ? 0 : Math.PI;
-    const params = { amp: cfg.amp, period: cfg.period, length, anchors, phi0, phaseDiff };
+    const params = { amp: cfg.amp, period: cfg.period, length, anchors, phi0 };
     const activeSec = 8;
-    const pendulum = (anchor, phase) => {
-      const phi = cfg.amp * Math.sin((TAU * t0) / cfg.period + phi0 + phase);
+    const pendulum = (anchor, phase, t) => {
+      const phi = cfg.amp * Math.sin((TAU * t) / cfg.period + phi0 + phase);
       return beam(
         `P10:${anchor === anchors[0] ? 'b0' : 'b1'}`,
         anchor.x, anchor.y,
@@ -503,13 +515,14 @@ const BUILDERS = {
         anchor.y - length * Math.cos(phi),
       );
     };
-    let t0 = 0;
     return {
       activeSec,
       params,
       sample(t) {
-        t0 = t;
-        return { beams: [pendulum(anchors[0], 0), pendulum(anchors[1], phaseDiff)] };
+        // Read the live mode on every sample so applyControl('mode') changes
+        // the phase relationship of the two pendulums immediately.
+        const phaseDiff = control.mode === 'sync' ? 0 : Math.PI;
+        return { beams: [pendulum(anchors[0], 0, t), pendulum(anchors[1], phaseDiff, t)] };
       },
     };
   },
@@ -518,28 +531,37 @@ const BUILDERS = {
   P11({ tier, intensity, control }) {
     const vBase = { easy: 0.42, party: 0.6, hard: 0.8 }[tier];
     const count = tier === 'hard' ? 2 : 1;
-    const spacing = 0.85;
-    const angleDeg = Number(control.preset) || 45;
-    const alpha = angleDeg * D2R;
-    const d = { x: Math.cos(alpha), y: Math.sin(alpha) }; // beam direction
-    const n = { x: -Math.sin(alpha), y: Math.cos(alpha) }; // normal
+    const spacing = 0.85; // GDD P11: the two frenzy beams are 0.85 m apart
     const length = 4.6;
-    const travel = 4.0;
+    // One-way normal travel. The GDD targets ~4.0 m; 3.0 m keeps the corrected
+    // hard-tier double beam (two lines 0.85 m apart along the normal) and the
+    // 30°/60° operator presets inside the time-expanded reachability proof at
+    // the speed cap (the full 4.0 m sweep made the double barrier unthreadable
+    // for the fast grid, forcing the safe-pool fallback for every hard P11).
+    const travel = 3.0;
     const v = effSpeed(vBase, intensity, 0.9); // conservative normal cap (GDD §4 P11)
     const c0 = { x: 0, y: -0.1 };
-    const params = { angleDeg, alpha, v, length, travel, count, spacing, n, d, c0 };
+    const params = { v, length, travel, count, spacing, c0 };
     const activeSec = travel / v + 0.6;
     return {
       activeSec,
       params,
       sample(t) {
+        // Angle is a live operator control: re-derive direction/normal each
+        // sample from this.control.preset (applyControl('angle', …)).
+        const angleDeg = Number(this.control.preset) || 45;
+        const alpha = angleDeg * D2R;
+        const d = { x: Math.cos(alpha), y: Math.sin(alpha) }; // beam direction
+        const n = { x: -Math.sin(alpha), y: Math.cos(alpha) }; // normal
         const s = clamp(-travel / 2 + v * t, -travel / 2, travel / 2);
         const beams = [];
         for (let i = 0; i < count; i++) {
           const off = (i - (count - 1) / 2) * spacing;
-          // Parallel beams offset along the beam direction itself (kept parallel).
-          const cx = c0.x + n.x * s + d.x * off;
-          const cy = c0.y + n.y * s + d.y * off;
+          // Parallel beams separated along the NORMAL (the hazard is the gap
+          // between them). Offsetting along d instead would stack collinear
+          // overlapping segments and the frenzy upgrade would add no hazard.
+          const cx = c0.x + n.x * s + n.x * off;
+          const cy = c0.y + n.y * s + n.y * off;
           beams.push(beam(`P11:b${i}`, cx - (d.x * length) / 2, cy - (d.y * length) / 2, cx + (d.x * length) / 2, cy + (d.y * length) / 2));
         }
         return { beams };
@@ -648,7 +670,6 @@ const BUILDERS = {
     const cw = (FIELD.xMax - FIELD.xMin) / cfg.cols; // 0.85
     const ch = (FIELD.yMax - FIELD.yMin) / cfg.rows; // ~0.633 (party)
     const cycle = cfg.on * 2 + cfg.off * 2;
-    const flipShift = control.flip ? cfg.on + cfg.off : 0;
     // Deterministic per-cell jitter-free layout; group by checker parity.
     const cells = [];
     for (let r = 0; r < cfg.rows; r++) {
@@ -658,8 +679,11 @@ const BUILDERS = {
     }
     const params = { cols: cfg.cols, rows: cfg.rows, cw, ch, onSec: cfg.on, offSec: cfg.off, cycle, cells };
     const activeSec = 7;
+    // Flip shifts the whole checker cycle by one on/off slot; read live so
+    // applyControl('flip') re-phases the active/queued P15 wave.
+    const shiftFor = () => (control.flip ? cfg.on + cfg.off : 0);
     const groupOn = (t, group) => {
-      const u = (((t + flipShift) % cycle) + cycle) % cycle;
+      const u = (((t + shiftFor()) % cycle) + cycle) % cycle;
       if (u < cfg.on) return group === 0; // A
       if (u < cfg.on + cfg.off) return false; // all off
       if (u < cfg.on + cfg.off + cfg.on) return group === 1; // B
@@ -692,7 +716,7 @@ const BUILDERS = {
         return { beams };
       },
       sample(t) {
-        const u = (((t + flipShift) % cycle) + cycle) % cycle;
+        const u = (((t + shiftFor()) % cycle) + cycle) % cycle;
         let group = -1;
         if (u < cfg.on) group = 0;
         else if (u >= cfg.on + cfg.off && u < cfg.on + cfg.off + cfg.on) group = 1;

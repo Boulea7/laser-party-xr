@@ -54,6 +54,7 @@ export const STRINGS = {
 
   // Shared HUD / lobby keys also used by the phone views (GDD §10.2/10.4).
   'lobby.code': { zh: '房间码', en: 'Room code' },
+  'lobby.codeEyebrow': { zh: '房间码 · ROOM CODE', en: 'ROOM CODE' },
   'pl.you': { zh: '你', en: 'You' },
   'cd.ready': { zh: '准备', en: 'Get ready' },
   'hud.score': { zh: '得分', en: 'Score' },
@@ -164,6 +165,7 @@ export const STRINGS = {
   'op.reactions': { zh: '加油表情', en: 'Reactions' },
   'op.cheer': { zh: '全场欢呼', en: 'Cheer' },
   'op.waitingRound': { zh: '等待回合开始，图案按钮将在回合中启用', en: 'Waiting for round start — pattern buttons enable during the round' },
+  'op.queued': { zh: '已排队', en: 'Queued' },
   'op.fairnessFallback': { zh: '公平保护：已切换为安全图案', en: 'Fairness guard: safe pattern selected' },
   'op.seatOffline': { zh: '操作员离线，自动导演接管', en: 'Operator offline — auto director took over' },
   'op.denyCooldown': { zh: '图案冷却中', en: 'Pattern on cooldown' },
@@ -236,6 +238,11 @@ export const STRINGS = {
   'op.viewerOnly': { zh: '只有激光操作员可以操作控制台', en: 'Only the Laser Operator can use the console' },
   'sum.viewStandings': { zh: '查看派对总榜', en: 'View Party Standings' },
   'sum.champion': { zh: '激光派对之王', en: 'Laser Party Champion' },
+  'sum.roundLabel': { zh: '第 {n} 回合', en: 'Round {n}' },
+  'sum.share': { zh: '分享战绩', en: 'Share result' },
+  'sum.shareCopied': { zh: '战绩文案已复制', en: 'Result text copied' },
+  'sum.shareTitle': { zh: '激光派对 · 回合战绩', en: 'Laser Party · Round result' },
+  'sum.shareText': { zh: '我在激光派对第 {round} 回合拿下 {score} 分（最高连击 {combo}）！房间 {code}，一起来躲激光！', en: 'I scored {score} in Laser Party round {round} (best combo {combo})! Room {code} — come dodge lasers with us!' },
 
   // Connection / system
   'net.disconnected': { zh: '连接断开，正在重连…（第 {n} 次）', en: 'Disconnected — reconnecting… (try {n})' },

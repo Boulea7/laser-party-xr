@@ -53,6 +53,15 @@ type Options struct {
 	JoinFailMax       int
 	JoinFailWindow    time.Duration
 	JoinBanDuration   time.Duration
+	// QRRatePerMin caps GET /qr.svg per source IP (QR rendering is cheap but
+	// the endpoint must not be an unthrottled amplification target).
+	QRRatePerMin int
+
+	// Member retention after a connection drops. Offline phone members are
+	// deleted after MemberOfflineGrace; an offline operator loses the exclusive
+	// seat after OperatorSeatGrace so a waiting phone can take over.
+	MemberOfflineGrace time.Duration
+	OperatorSeatGrace  time.Duration
 
 	// Per-connection / per-member limits.
 	MsgRate        float64 // messages per second per connection
@@ -69,26 +78,29 @@ type Options struct {
 // DefaultOptions returns the GDD §12.6 production values.
 func DefaultOptions() Options {
 	return Options{
-		MaxRooms:          200,
-		MaxMembers:        12,
-		HostGrace:         60 * time.Second,
-		JanitorInterval:   2 * time.Second,
-		AuthTimeout:       5 * time.Second,
-		ReadTimeout:       70 * time.Second,
-		UpgradeRatePerMin: 30,
-		CreateRatePerHour: 10,
-		JoinFailMax:       5,
-		JoinFailWindow:    10 * time.Minute,
-		JoinBanDuration:   10 * time.Minute,
-		MsgRate:           30,
-		MsgBurst:          30,
-		ReactInterval:     1200 * time.Millisecond,
-		ChatMax:           3,
-		ChatWindow:        10 * time.Second,
-		OpIntentRate:      20,
-		OpIntentBurst:     20,
-		SendQueueSize:     256,
-		SlowConsumerKB:    256,
+		MaxRooms:           200,
+		MaxMembers:         12,
+		HostGrace:          60 * time.Second,
+		JanitorInterval:    2 * time.Second,
+		AuthTimeout:        5 * time.Second,
+		ReadTimeout:        70 * time.Second,
+		UpgradeRatePerMin:  30,
+		CreateRatePerHour:  10,
+		JoinFailMax:        5,
+		JoinFailWindow:     10 * time.Minute,
+		JoinBanDuration:    10 * time.Minute,
+		QRRatePerMin:       60,
+		MemberOfflineGrace: 3 * time.Minute,
+		OperatorSeatGrace:  5 * time.Second,
+		MsgRate:            30,
+		MsgBurst:           30,
+		ReactInterval:      1200 * time.Millisecond,
+		ChatMax:            3,
+		ChatWindow:         10 * time.Second,
+		OpIntentRate:       20,
+		OpIntentBurst:      20,
+		SendQueueSize:      256,
+		SlowConsumerKB:     256,
 	}
 }
 
@@ -111,6 +123,15 @@ type Member struct {
 	Online    bool
 	Conn      *Conn
 	JoinedAt  time.Time
+
+	// TokenHash binds MemberID to the random per-member credential issued in
+	// the Joined payload. A reconnect presenting MemberID must present the
+	// matching plaintext token. The pre-registered host member has a zero
+	// hash and authenticates solely with the room token via host.resume.
+	TokenHash [sha256.Size]byte
+	// OfflineAt records when the current connection dropped; it is zero while
+	// the member is online. The janitor uses it for retention/seat release.
+	OfflineAt time.Time
 
 	reactGate intervalGate
 	chatWin   *windowCounter
@@ -153,6 +174,7 @@ type Hub struct {
 	upgrades  *slidingLimiter
 	creates   *slidingLimiter
 	joinFails *joinFailTracker
+	qr        *slidingLimiter
 
 	stopCh   chan struct{}
 	stopOnce sync.Once
@@ -164,6 +186,15 @@ func NewHub(opts Options, logger *log.Logger) *Hub {
 	if logger == nil {
 		logger = log.New(log.Writer(), "", log.LstdFlags)
 	}
+	if opts.QRRatePerMin <= 0 {
+		opts.QRRatePerMin = 60
+	}
+	if opts.MemberOfflineGrace <= 0 {
+		opts.MemberOfflineGrace = 3 * time.Minute
+	}
+	if opts.OperatorSeatGrace <= 0 {
+		opts.OperatorSeatGrace = 5 * time.Second
+	}
 	h := &Hub{
 		rooms:     make(map[string]*Room),
 		opts:      opts,
@@ -171,6 +202,7 @@ func NewHub(opts Options, logger *log.Logger) *Hub {
 		upgrades:  newSlidingLimiter(time.Minute, opts.UpgradeRatePerMin),
 		creates:   newSlidingLimiter(time.Hour, opts.CreateRatePerHour),
 		joinFails: newJoinFailTracker(opts.JoinFailWindow, opts.JoinFailMax, opts.JoinBanDuration),
+		qr:        newSlidingLimiter(time.Minute, opts.QRRatePerMin),
 		stopCh:    make(chan struct{}),
 	}
 	go h.janitorLoop()
@@ -191,6 +223,11 @@ func (h *Hub) AllowUpgrade(ip string, now time.Time) bool {
 // AllowCreate enforces the per-IP room creation cap (HTTP and WS).
 func (h *Hub) AllowCreate(ip string, now time.Time) bool {
 	return h.creates.Allow(ip, now)
+}
+
+// AllowQR enforces the per-IP QR SVG endpoint cap.
+func (h *Hub) AllowQR(ip string, now time.Time) bool {
+	return h.qr.Allow(ip, now)
 }
 
 // JoinBanned reports the join-failure penalty state for ip.
@@ -347,6 +384,12 @@ func (h *Hub) janitorLoop() {
 }
 
 func (h *Hub) sweep(now time.Time) {
+	// Bound the per-IP limiter/tracker maps even when no room activity runs.
+	h.upgrades.Prune(now)
+	h.creates.Prune(now)
+	h.qr.Prune(now)
+	h.joinFails.Prune(now)
+
 	h.mu.RLock()
 	rooms := make([]*Room, 0, len(h.rooms))
 	for _, r := range h.rooms {
@@ -355,14 +398,58 @@ func (h *Hub) sweep(now time.Time) {
 	h.mu.RUnlock()
 
 	for _, r := range rooms {
-		r.mu.RLock()
+		r.mu.Lock()
 		host := r.Members[r.HostID]
-		expired := host == nil || (!host.Online && now.Sub(r.LastHostSeen) > h.opts.HostGrace)
-		r.mu.RUnlock()
-		if expired {
+		hostExpired := host == nil || (!host.Online && now.Sub(r.LastHostSeen) > h.opts.HostGrace)
+		reaped, seatReleased := r.reapOfflineMembersLocked(now, h.opts.MemberOfflineGrace, h.opts.OperatorSeatGrace)
+		r.mu.Unlock()
+
+		if hostExpired {
 			h.CloseRoom(r, CloseHostLeft)
+			continue
+		}
+		if len(reaped) > 0 || seatReleased {
+			r.broadcastRoster()
+			for _, id := range reaped {
+				r.broadcastPresence(id, false)
+			}
+			h.log.Printf("janitor reaped offline members code=%s removed=%v operatorSeatReleased=%v",
+				r.Code, reaped, seatReleased)
 		}
 	}
+}
+
+// reapOfflineMembersLocked applies the disconnected-member retention policy.
+// Non-host members offline longer than memberGrace are deleted (their
+// memberId/token no longer resolves; a returning phone starts a fresh seat).
+// An offline operator past opGrace is downgraded to viewer so the exclusive
+// operator seat can be taken by another phone; the original operator can
+// re-take it on reconnect if it is free. Caller holds r.mu for writing.
+func (r *Room) reapOfflineMembersLocked(now time.Time, memberGrace, opGrace time.Duration) (removed []string, seatReleased bool) {
+	for id, m := range r.Members {
+		if m == nil || m.Role == RoleHost || id == r.HostID {
+			continue
+		}
+		if m.Online {
+			continue
+		}
+		if m.OfflineAt.IsZero() {
+			// Defensive: a member record without a disconnect timestamp is
+			// treated as having just gone offline.
+			m.OfflineAt = now
+			continue
+		}
+		offlineFor := now.Sub(m.OfflineAt)
+		if m.Role == RoleOperator && offlineFor > opGrace {
+			m.Role = RoleViewer
+			seatReleased = true
+		}
+		if offlineFor > memberGrace {
+			delete(r.Members, id)
+			removed = append(removed, id)
+		}
+	}
+	return removed, seatReleased
 }
 
 // ---- room helpers -------------------------------------------------------
@@ -476,6 +563,40 @@ func (r *Room) hostMember() *Member {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.Members[r.HostID]
+}
+
+// hostConn returns the host's currently bound connection (or nil) under the
+// room lock, so callers do not read Member.Conn concurrently with disconnect
+// cleanup or host resume rebinding.
+func (r *Room) hostConn() *Conn {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	h := r.Members[r.HostID]
+	if h == nil {
+		return nil
+	}
+	return h.Conn
+}
+
+// isHostMember reports whether m is the room's host record. The role field is
+// read under the room lock because role updates and the janitor mutate roles.
+func (r *Room) isHostMember(m *Member) bool {
+	if m == nil {
+		return false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return m.ID == r.HostID && m.Role == RoleHost
+}
+
+// roleOf returns the member's current role under the room lock.
+func (r *Room) roleOf(m *Member) string {
+	if m == nil {
+		return ""
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return m.Role
 }
 
 // nextTurnIndexLocked returns a fresh turn order position. Caller holds r.mu.

@@ -214,6 +214,10 @@ export class RoundEngine {
       seed: options.seed ?? this.rng.int(1, 1e9),
       ...control,
       hands: false,
+      // The reachability proof must start from the runner's live projection
+      // (the operator may trigger while the player is at an extreme pose).
+      startX: this.pose.head.x,
+      startY: this.pose.head.y,
     });
     this.queue.push({
       patternId: guard.wave.patternId, // may be the safe-pool fallback id
@@ -372,6 +376,7 @@ export class RoundEngine {
       const { tier, intensity } = this._nextWaveParams();
       const guard = generateSafeWave(patternId, {
         tier, intensity, seed: this.rng.int(1, 1e9), hands: false,
+        startX: this.pose.head.x, startY: this.pose.head.y,
       });
       this._startWave({
         patternId: guard.wave.patternId,
@@ -392,6 +397,10 @@ export class RoundEngine {
   _startWave(req) {
     this.waveIndex += 1;
     const wave = req.wave || createWave(req.patternId, { tier: this.tier, seed: this.rng.int(1, 1e9) });
+    // Sweep bias is a per-wave operator modulation; do not carry the previous
+    // wave's tilt/slider offset into the new pattern. The phone re-syncs its
+    // knob from the snapshot/reset on the wave event.
+    this.sweepBias = 0;
     this.activeWave = {
       wave,
       req,
@@ -594,6 +603,18 @@ export class RoundEngine {
     this.emit({ kind: 'round-end', reason, summary });
   }
 
+  // Discard the round (host pause → back to lobby after confirmation). Marks
+  // the engine stopped but emits NO round-end/summary and produces no result,
+  // so the partial score never reaches the party ledger or phones.
+  abort() {
+    if (this.finished) return;
+    this.finished = true;
+    this.endReason = 'aborted';
+    this.phase = 'ended';
+    this.paused = false;
+    this.activeWave = null;
+  }
+
   // ---- snapshots / render view -------------------------------------------
 
   snapshot() {
@@ -627,6 +648,8 @@ export class RoundEngine {
         cd: { ...this.cooldowns },
         bias: this.sweepBias,
       },
+      queueDepth: this.queue.length,
+      queueIds: this.queue.map((q) => q.patternId),
       runnerId: this.player.memberId,
       runnerName: this.player.name,
       runnerColor: this.player.color,

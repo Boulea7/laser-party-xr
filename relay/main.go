@@ -85,6 +85,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		Addr:              listenAddr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// ReadTimeout bounds the full request read (headers + body); WebSocket
+		// connections are hijacked during Upgrade and then governed by the
+		// pump's own read deadlines, so long-lived WS sessions are unaffected.
+		ReadTimeout: 15 * time.Second,
+		// IdleTimeout reaps keep-alive connections that never send another
+		// request; hijacked WS conns are not tracked by the HTTP server.
+		IdleTimeout: 60 * time.Second,
 	}
 	srv.SetHTTPServer(httpSrv)
 

@@ -123,7 +123,14 @@ export class HostNet extends EventTarget {
         await this._open();
         // If we had a room, transparently resume the host seat.
         if (this.room?.code && this.room?.token && this.room?.memberId) {
-          this.resumeHost(this.room).catch(() => { /* room may be gone; UI handles */ });
+          this.resumeHost(this.room).catch((err) => {
+            // The App listens and clears the stale room / returns to menu when
+            // the relay lost the in-memory room or the token is invalid.
+            this._emit('resume-failed', {
+              code: err?.code || 'RESUME_FAILED',
+              message: err?.message || '',
+            });
+          });
         }
       } catch { /* _open schedules again on close path */ }
     }, delay);

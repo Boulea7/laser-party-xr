@@ -81,6 +81,28 @@ func (l *slidingLimiter) Allow(key string, now time.Time) bool {
 	return true
 }
 
+// Prune drops expired timestamps for every key and deletes keys whose window
+// is empty. The janitor calls this so the per-IP maps cannot grow without
+// bound when many distinct source IPs hit the relay (review R2#20).
+func (l *slidingLimiter) Prune(now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cutoff := now.Add(-l.window)
+	for key, old := range l.hits {
+		kept := make([]time.Time, 0, len(old))
+		for _, t := range old {
+			if t.After(cutoff) {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(l.hits, key)
+		} else {
+			l.hits[key] = kept
+		}
+	}
+}
+
 // joinFailTracker implements the GDD §12.6 join-failure policy: maxFails
 // failures within window trigger a ban for banDuration. Successful joins
 // reset the counter for the IP.
@@ -148,6 +170,32 @@ func (t *joinFailTracker) Reset(ip string) {
 	defer t.mu.Unlock()
 	delete(t.fails, ip)
 	delete(t.bannedUntil, ip)
+}
+
+// Prune removes expired bans and failure slices with no hits inside the
+// window, keeping the tracker maps bounded across distinct IPs.
+func (t *joinFailTracker) Prune(now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for ip, until := range t.bannedUntil {
+		if !now.Before(until) {
+			delete(t.bannedUntil, ip)
+		}
+	}
+	cutoff := now.Add(-t.window)
+	for ip, old := range t.fails {
+		kept := make([]time.Time, 0, len(old))
+		for _, ft := range old {
+			if ft.After(cutoff) {
+				kept = append(kept, ft)
+			}
+		}
+		if len(kept) == 0 {
+			delete(t.fails, ip)
+		} else {
+			t.fails[ip] = kept
+		}
+	}
 }
 
 // intervalGate enforces a minimum spacing between events for one member

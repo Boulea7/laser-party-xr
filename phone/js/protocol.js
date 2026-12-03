@@ -125,7 +125,7 @@ export function decodeEnvelope(text) {
 
 export function buildJoinPayload({
   code, token = '', pairCode = '', role = 'viewer', name = '',
-  lang = 'zh', client = 'web', memberId = '',
+  lang = 'zh', client = 'web', memberId = '', memberToken = '',
 } = {}) {
   const payload = {
     v: PROTOCOL_VERSION,
@@ -138,6 +138,10 @@ export function buildJoinPayload({
   if (token) payload.token = String(token);
   if (pairCode) payload.pairCode = String(pairCode).trim();
   if (memberId) payload.memberId = String(memberId);
+  // Per-member credential issued by the relay in `joined`; required whenever
+  // memberId is presented so a room credential holder cannot reuse another
+  // member's id (notably the host id).
+  if (memberToken) payload.memberToken = String(memberToken);
   return payload;
 }
 

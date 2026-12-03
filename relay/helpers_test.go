@@ -352,5 +352,8 @@ func phoneJoinWS(t *testing.T, e *testEnv, code, token, role, name string) (*tes
 	if jp.MemberID == "" {
 		t.Fatalf("bad joined payload: %+v", jp)
 	}
+	if jp.MemberToken == "" {
+		t.Fatalf("fresh join must issue a one-time memberToken: %+v", jp)
+	}
 	return c, jp
 }

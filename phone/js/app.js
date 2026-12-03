@@ -21,8 +21,8 @@ import {
 import {
   T, parseJoinQuery, resolveWsUrl, normalizeCode, isValidRoomCode,
   validateJoinForm, buildJoinPayload, buildRoleUpdatePayload,
-  buildReactionPayload, buildChatPayload, buildOpIntent, detectClient,
-  errorI18nKey, clamp,
+  buildReactionPayload, buildChatPayload, buildOpIntent, buildSyncRequest,
+  detectClient, errorI18nKey, clamp,
 } from './protocol.js';
 import * as Screens from './screens.js';
 
@@ -55,8 +55,21 @@ const lang = prefs.lang && ['zh', 'en'].includes(prefs.lang) ? prefs.lang : dete
 const i18n = createI18n(lang);
 const t = i18n.t;
 
-const defaultName = prefs.defaultName ||
-  `${i18n.lang === 'zh' ? '玩家' : 'Player'} ${String.fromCharCode(65 + Math.floor(Math.random() * 26))}`;
+// Friendly party handle instead of the odd "玩家 U" placeholder: a word from a
+// small bilingual-friendly list plus a number, e.g. "玩家·小闪 2048" /
+// "Laser Fox 42". Persisted once so returning players keep their handle.
+const NAME_WORDS_ZH = ['小闪', '闪电', '激光猫', '派对熊', '光速兔', '霓虹狐', '砰砰', '闪耀'];
+const NAME_WORDS_EN = ['Laser Fox', 'Neon Owl', 'Flash Panda', 'Beam Bunny', 'Glow Cat', 'Zap Bear', 'Nova', 'Spark'];
+function makeDefaultName(lang) {
+  const n = 2 + Math.floor(Math.random() * 98); // 02–99
+  if (lang === 'en') {
+    const w = NAME_WORDS_EN[Math.floor(Math.random() * NAME_WORDS_EN.length)];
+    return `${w} ${n}`;
+  }
+  const w = NAME_WORDS_ZH[Math.floor(Math.random() * NAME_WORDS_ZH.length)];
+  return `玩家·${w} ${n}`;
+}
+const defaultName = prefs.defaultName || makeDefaultName(i18n.lang);
 if (!prefs.defaultName) { prefs.defaultName = defaultName; savePrefs(prefs); }
 
 // ---- core objects ---------------------------------------------------------
@@ -245,6 +258,15 @@ store.subscribe((kind) => {
       break;
     case 'joined':
       saveSession(store.session);
+      // The relay just issued (or confirmed) the per-member token and the
+      // authoritative role. Refresh the frozen join payload so every later
+      // reconnect re-joins as the SAME member instead of creating a duplicate
+      // viewer (review R0#4 / R2#1).
+      refreshJoinPayload();
+      // The host only replays its capped event log / current summary on
+      // sync.request; send it on every (re)connect so a missed round-end is
+      // recovered (review R2#7).
+      net.send(T.SYNC_REQUEST, buildSyncRequest(currentRoundId()));
       renderTopbar();
       if (ui.justJoined) {
         ui.justJoined = false;
@@ -338,6 +360,24 @@ function setJoinLoading(loading) {
   if (label) label.textContent = loading ? t('phone.joining') : t('phone.joinButton');
 }
 
+// Rebuild the socket's join payload from the current session. The socket
+// resends this exact payload on every reconnect, so it must carry the
+// memberId + per-member token issued by `joined` and the latest role.
+function refreshJoinPayload() {
+  const s = store.session;
+  net.setJoinPayload(buildJoinPayload({
+    code: s.code,
+    token: s.token || query.token || '',
+    pairCode: s.pairCode || '',
+    role: store.myRole === 'operator' ? 'operator' : 'viewer',
+    name: s.name || prefs.name || defaultName,
+    lang: s.lang || i18n.lang,
+    client: detectClient(),
+    memberId: s.memberId || undefined,
+    memberToken: s.memberToken || undefined,
+  }));
+}
+
 function submitJoin(form) {
   unlockAudio();
   const codeInput = form.elements.code;
@@ -383,6 +423,7 @@ function submitJoin(form) {
     role: store.session.role === 'operator' ? 'operator' : 'viewer',
     name, lang: i18n.lang, client: detectClient(),
     memberId: store.session.memberId || undefined,
+    memberToken: store.session.memberToken || undefined,
   });
   net.setJoinPayload(payload);
   ui.justJoined = true;
@@ -404,6 +445,9 @@ function chooseRole(role) {
   // operator seat was taken, the error handler routes back to the role pick.
   store.session.role = role;
   saveSession(store.session);
+  // Keep the reconnect payload in sync with the chosen role so a later socket
+  // reconnect does not re-join as the stale viewer/operator role.
+  refreshJoinPayload();
   go(role === 'operator' ? 'console' : 'board');
 }
 
@@ -413,6 +457,7 @@ function doLeave() {
   clearSession();
   store.resetRoomState();
   store.session.memberId = '';
+  store.session.memberToken = '';
   store.session.code = '';
   store.session.token = '';
   store.session.pairCode = '';
@@ -428,6 +473,7 @@ function backToJoin() {
   clearSession();
   store.resetRoomState();
   store.session.memberId = '';
+  store.session.memberToken = '';
   store.session.code = '';
   store.session.token = '';
   store.session.pairCode = '';
@@ -463,6 +509,61 @@ async function copyInvite() {
     } catch { ok = false; }
   }
   store.toast(ok ? 'toast.copied' : 'toast.copyFailed', {}, ok ? 'success' : 'error');
+  play(ok ? 'confirm' : 'deny');
+}
+
+// ---- summary share --------------------------------------------------------
+
+function buildShareText() {
+  const sum = store.summary || store.roundEnd?.summary || null;
+  const meId = store.session.memberId;
+  const results = sum?.results || [];
+  const mine = results.find((r) => r.memberId === meId) || results[0] || {};
+  const round = sum?.roundNumber || store.roundStart?.roundNumber || '';
+  return t('sum.shareText', {
+    round: round || '?',
+    score: mine.score ?? 0,
+    combo: mine.maxCombo ?? 0,
+    code: store.session.code || '----',
+  });
+}
+
+async function shareSummary() {
+  const text = buildShareText();
+  const title = t('sum.shareTitle');
+  unlockAudio();
+  // Native share sheet on iOS Safari / Android Chrome (includes copy targets).
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, text });
+      play('confirm');
+      return;
+    } catch (err) {
+      // User cancelled the sheet (AbortError) — stay quiet.
+      if (err && err.name === 'AbortError') return;
+      // Fall through to clipboard on other failures.
+    }
+  }
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch { /* fall through */ }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      ta.remove();
+    } catch { ok = false; }
+  }
+  store.toast(ok ? 'sum.shareCopied' : 'toast.copyFailed', {}, ok ? 'success' : 'error');
   play(ok ? 'confirm' : 'deny');
 }
 
@@ -512,6 +613,9 @@ function onPattern(pid) {
     return;
   }
   const phase = activePhase();
+  // Phase-locked cards are visually disabled; accidental taps stay silent
+  // instead of raising a red gate toast + deny sound (review R0#12).
+  if (phase !== 'active') return;
   const rem = timers.remaining(pid);
   const energy = currentEnergy();
   const gate = gatePattern({ role: store.myRole, phase, patternId: pid, energy, cooldownRemainingMs: rem });
@@ -542,6 +646,9 @@ function onControl(btn) {
   const kind = btn.dataset.control;
   const value = btn.dataset.value;
   const key = btn.dataset.controlKey;
+  // Fine controls only act during the live phase; locked buttons are silent
+  // and must not mutate the selected option.
+  if (activePhase() !== 'active') return;
   if (['dir', 'angle', 'mode'].includes(kind) && value) ui.options[pid] = value;
 
   const gate = gateControl({ role: store.myRole, phase: activePhase(), remainingMs: timers.remaining(key) });
@@ -761,6 +868,7 @@ document.addEventListener('click', (e) => {
     case 'sweep-center': setSweepBias(0); play('tap'); break;
     case 'dismiss-your-turn': store.dismissYourTurn(); updateOverlay(); break;
     case 'summary-standings': go('board'); break;
+    case 'share-summary': shareSummary(); break;
     case 'reconnect': net.reconnectNow(); break;
     case 'back-to-join': backToJoin(); break;
     case 'join-submit':
@@ -778,6 +886,30 @@ document.addEventListener('submit', (e) => {
   if (form.dataset.form === 'join') submitJoin(form);
   else if (form.dataset.form === 'chat') submitChat(form);
 });
+
+// QR deep links carry a room token and prefilled code/name: GDD §2.3.2 wants a
+// zero-friction join, so auto-submit shortly after first paint. If the user
+// starts editing the name (or focuses a field) before the timer fires, leave
+// the manual Join tap to them.
+(function maybeAutoJoinFromQr() {
+  if (!query.token || !query.code) return;
+  let userTouched = false;
+  const markTouched = (e) => {
+    if (e.target.closest?.('form[data-form="join"]')) userTouched = true;
+  };
+  document.addEventListener('input', markTouched, { once: false });
+  document.addEventListener('focusin', markTouched);
+  setTimeout(() => {
+    document.removeEventListener('input', markTouched);
+    document.removeEventListener('focusin', markTouched);
+    if (userTouched) return;
+    const form = screenEl.querySelector('form[data-form="join"]');
+    if (!form || store.view !== 'join') return;
+    const btn = form.querySelector('button[data-action="join-submit"]');
+    if (btn && btn.disabled) return;
+    submitJoin(form);
+  }, 450);
+})();
 
 document.addEventListener('input', (e) => {
   const slider = e.target.closest?.('[data-bind="sweep-slider"]');
@@ -831,160 +963,211 @@ document.addEventListener('keydown', () => unlockAudio(), { once: true });
 const RING_C_PATTERN = 2 * Math.PI * 19;
 const RING_C_SLOWMO = 2 * Math.PI * 52;
 
-function setText(sel, text) {
-  const el = screenEl.querySelector(sel);
+// Cached element refs for the live console/board. The screen is rebuilt on
+// every renderScreen(); the cache is considered stale when its root is no
+// longer connected or the view changed. This removes ~50 querySelector calls
+// per frame (review R2#14).
+let paintRefs = null;
+function getPaintRefs(view) {
+  if (paintRefs && paintRefs.view === view && screenEl.contains(paintRefs.root)) return paintRefs;
+  const q = (sel) => screenEl.querySelector(sel);
+  const refs = {
+    view,
+    root: screenEl,
+    timeText: q('[data-bind="time-text"]'),
+    timeBar: q('[data-bind="time-bar"]'),
+    timeTrack: q('[data-bind="time-track"]'),
+    scoreText: q('[data-bind="score-text"]'),
+    comboText: q('[data-bind="combo-text"]'),
+    shieldRow: q('[data-bind="shields"]'),
+    banner: q('[data-bind="phase-banner"]'),
+    runnerName: q('[data-bind="runner-name"]'),
+    runnerAvatar: q('[data-bind="runner-avatar"]'),
+    energyText: q('[data-bind="energy-text"]'),
+    energyBar: q('[data-bind="energy-bar"]'),
+    energyTrack: q('[data-bind="energy-track"]'),
+    slowmoRing: q('[data-bind="slowmo-ring"]'),
+    slowmoLabel: q('[data-bind="slowmo-label"]'),
+    slowmoBtn: q('[data-bind="slowmo-btn"]'),
+    slowmoCharges: q('[data-bind="slowmo-charges"]'),
+    tiltBtn: q('[data-bind="tilt-btn"]'),
+    tiltLabel: q('[data-bind="tilt-label"]'),
+    knob: q('[data-bind="sweep-knob"]'),
+    slider: q('[data-bind="sweep-slider"]'),
+    sweepPad: q('[data-action="sweep-pad"]'),
+    cards: new Map(),
+    ctrlBtns: [],
+  };
+  for (const p of PATTERNS) {
+    refs.cards.set(p.id, {
+      trigger: q(`[data-pattern-trigger="${p.id}"]`),
+      ring: q(`[data-cd-ring="${p.id}"]`),
+      label: q(`[data-cd-label="${p.id}"]`),
+      queueChip: q(`[data-queue-chip="${p.id}"]`),
+    });
+  }
+  screenEl.querySelectorAll('[data-control-key]').forEach((btn) => {
+    refs.ctrlBtns.push({ btn, key: btn.dataset.controlKey, cd: btn.querySelector('.ctrl-cd') });
+  });
+  paintRefs = refs;
+  return refs;
+}
+
+function writeText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
-function setStyle(sel, prop, value) {
-  const el = screenEl.querySelector(sel);
-  if (el && el.style[prop] !== value) el.style[prop] = value;
-}
 
-let lastEnergyPaint = Date.now();
-let paintedEnergy = 100;
+let lastEnergyPaint = 0; // rAF/performance clock; 0 arms on first paint
+let lastPaintAt = 0;
+const PAINT_INTERVAL_MS = 33; // ~30 Hz is plenty for HUD rings/numbers
 
 function paintDynamic(now) {
-  updateConnDot();
-  const s = store.state;
+  const s = store.state || {};
   const view = store.view;
+  if (view !== 'console' && view !== 'board') return;
+  const refs = getPaintRefs(view);
+  const phase = s.phase || store.roster.phase || 'lobby';
+  const phaseLocked = phase !== 'active';
 
-  if ((view === 'console' || view === 'board') && s) {
-    const tLeft = s.tLeftMs ?? 0;
-    const tTotal = s.tTotalMs || 75000;
-    const ratio = clamp(tLeft / tTotal, 0, 1);
-    const timeLabel = formatClock(tLeft);
-    setText('[data-bind="time-text"]', timeLabel);
-    const bar = screenEl.querySelector('[data-bind="time-bar"]');
-    if (bar) bar.style.width = `${(ratio * 100).toFixed(1)}%`;
-    const track = screenEl.querySelector('[data-bind="time-track"]');
-    if (track) track.classList.toggle('is-low', ratio < 0.2);
+  const tLeft = s.tLeftMs ?? 0;
+  const tTotal = s.tTotalMs || 75000;
+  const ratio = clamp(tLeft / tTotal, 0, 1);
+  writeText(refs.timeText, formatClock(tLeft));
+  if (refs.timeBar) refs.timeBar.style.width = `${(ratio * 100).toFixed(1)}%`;
+  if (refs.timeTrack) refs.timeTrack.classList.toggle('is-low', ratio < 0.2);
 
-    setText('[data-bind="score-text"]', String(s.score ?? 0));
-    setText('[data-bind="combo-text"]', view === 'console'
-      ? `${s.combo ?? 0} · ×${s.mult ?? 1}`
-      : `${s.combo ?? 0}×${s.mult ?? 1}`);
+  writeText(refs.scoreText, String(s.score ?? 0));
+  writeText(refs.comboText, view === 'console'
+    ? `${s.combo ?? 0} · ×${s.mult ?? 1}`
+    : `${s.combo ?? 0}×${s.mult ?? 1}`);
 
-    // Shield pips.
-    const shieldRow = screenEl.querySelector('[data-bind="shields"]');
-    if (shieldRow) {
-      const pips = shieldRow.querySelectorAll('.shield');
-      const left = s.shields ?? pips.length;
-      pips.forEach((pip, i) => pip.classList.toggle('lost', i >= left));
-    }
-
-    if (view === 'console') {
-      // Phase banner.
-      const banner = screenEl.querySelector('[data-bind="phase-banner"]');
-      if (banner) {
-        const phase = s.phase || 'lobby';
-        let text;
-        if (phase === 'active') text = s.warn && s.patternId ? t('hud.warning', { pattern: i18n.patternName(s.patternId) }) : t('pl.phase.active');
-        else if (phase === 'countdown') text = t('pl.phase.countdown');
-        else if (phase === 'paused') text = t('common.pause');
-        else if (phase === 'ended') text = t('pl.phase.ended');
-        else text = t('op.waitingRound');
-        if (banner.textContent !== text) banner.textContent = text;
-        banner.classList.toggle('is-paused', phase === 'paused');
-        banner.classList.toggle('is-warn', phase === 'active' && Boolean(s.warn));
-      }
-
-      // Runner name/avatar follow snapshots.
-      const runner = store.roster.members.find((m) => m.id === (s.runnerId || store.roundStart?.playerId));
-      const runnerName = store.roundStart?.playerName || runner?.name;
-      if (runnerName) setText('[data-bind="runner-name"]', runnerName);
-      const avatar = screenEl.querySelector('[data-bind="runner-avatar"]');
-      if (avatar && runner?.color) {
-        avatar.style.background = runner.color;
-        const ch = (runnerName || '?').trim().charAt(0).toUpperCase();
-        if (avatar.textContent !== ch) avatar.textContent = ch;
-      }
-
-      // Energy (host authoritative, local fallback).
-      let energy;
-      if (typeof s.op?.energy === 'number') energy = s.op.energy;
-      else {
-        const dt = now - lastEnergyPaint;
-        const rate = (store.config?.difficulty === 'easy' ? 14 : store.config?.difficulty === 'hard' ? 10 : 12);
-        ui.localEnergy = clamp(ui.localEnergy + (dt / 1000) * rate, 0, 100);
-        energy = ui.localEnergy;
-      }
-      lastEnergyPaint = now;
-      paintedEnergy = energy;
-      setText('[data-bind="energy-text"]', String(Math.round(energy)));
-      const eBar = screenEl.querySelector('[data-bind="energy-bar"]');
-      if (eBar) eBar.style.width = `${energy}%`;
-      const eTrack = screenEl.querySelector('[data-bind="energy-track"]');
-      if (eTrack) eTrack.classList.toggle('is-low', energy < 25);
-
-      // Reconcile host cooldown map.
-      if (s.op?.cd && typeof s.op.cd === 'object') {
-        for (const p of PATTERNS) {
-          if (s.op.cd[p.id] != null) timers.syncRemaining(p.id, s.op.cd[p.id]);
-        }
-      }
-
-      // Pattern rings + states.
-      for (const p of PATTERNS) {
-        const rem = timers.remaining(p.id);
-        const frac = rem > 0 ? clamp(rem / p.cooldownMs, 0, 1) : 0;
-        const ring = screenEl.querySelector(`[data-cd-ring="${p.id}"]`);
-        if (ring) ring.style.strokeDashoffset = (RING_C_PATTERN * (1 - frac)).toFixed(1);
-        const label = screenEl.querySelector(`[data-cd-label="${p.id}"]`);
-        if (label) label.textContent = rem > 0 ? formatSeconds(rem) : '';
-        const trigger = screenEl.querySelector(`[data-pattern-trigger="${p.id}"]`);
-        if (trigger) {
-          trigger.classList.toggle('is-cooling', rem > 0);
-          trigger.classList.toggle('is-low-energy', energy < p.cost);
-          trigger.classList.toggle('is-current', s.patternId === p.id && s.phase === 'active');
-          trigger.setAttribute('aria-disabled', rem > 0 || energy < p.cost ? 'true' : 'false');
-        }
-      }
-
-      // Fine-control cooldown labels.
-      screenEl.querySelectorAll('[data-control-key]').forEach((btn) => {
-        const key = btn.dataset.controlKey;
-        const rem = timers.remaining(key);
-        btn.classList.toggle('is-cooling', rem > 0);
-        const cd = btn.querySelector(`[data-ctrl-cd="${CSS.escape(key)}"]`);
-        if (cd) cd.textContent = rem > 0 ? ` ${formatSeconds(rem)}s` : '';
-      });
-
-      // Slow-mo ring/label.
-      const sv = slowmoView(s.slowmo || {}, { now: Date.now(), localCdEndsAt: ui.localSlowmoCdEnd });
-      const smRing = screenEl.querySelector('[data-bind="slowmo-ring"]');
-      const smLabel = screenEl.querySelector('[data-bind="slowmo-label"]');
-      const smBtn = screenEl.querySelector('[data-bind="slowmo-btn"]');
-      const smCharges = screenEl.querySelector('[data-bind="slowmo-charges"]');
-      if (smRing) {
-        if (sv.active) smRing.style.strokeDashoffset = (RING_C_SLOWMO * (1 - sv.activeProgress)).toFixed(1);
-        else if (sv.cdMs > 0) smRing.style.strokeDashoffset = (RING_C_SLOWMO * (1 - sv.cdProgress)).toFixed(1);
-        else smRing.style.strokeDashoffset = '0';
-      }
-      if (smLabel) smLabel.textContent = sv.active ? t('op.slowmoActive', { s: formatSeconds(sv.leftMs) })
-        : sv.cdMs > 0 ? t('op.slowmoCd', { s: formatSeconds(sv.cdMs) })
-          : `×${sv.charges}`;
-      if (smCharges) smCharges.textContent = String(sv.charges);
-      if (smBtn) {
-        smBtn.classList.toggle('is-active', sv.active);
-        smBtn.classList.toggle('is-disabled', !sv.canFire && !sv.active);
-      }
-
-      // Tilt button label sync.
-      const tiltBtn = screenEl.querySelector('[data-bind="tilt-btn"]');
-      if (tiltBtn && ui.lastTiltOn !== store.tiltOn) {
-        ui.lastTiltOn = store.tiltOn;
-        tiltBtn.classList.toggle('is-on', store.tiltOn);
-        tiltBtn.innerHTML = store.tiltOn ? `📱 ${t('op.tiltOn')}` : `📱 ${t('op.tiltEnable')}`;
-      }
-
-      // Sweep knob follows local bias unless the pad is being dragged.
-      const knob = screenEl.querySelector('[data-bind="sweep-knob"]');
-      if (knob) knob.style.transform = `translate(${store.sweepBias * 36}px, 0)`;
-      const slider = screenEl.querySelector('[data-bind="sweep-slider"]');
-      if (slider && document.activeElement !== slider) slider.value = String(Math.round(store.sweepBias * 100));
-    }
+  // Shield pips.
+  if (refs.shieldRow) {
+    const pips = refs.shieldRow.querySelectorAll('.shield');
+    const left = s.shields ?? pips.length;
+    pips.forEach((pip, i) => pip.classList.toggle('lost', i >= left));
   }
-  requestAnimationFrame(paintDynamic);
+
+  if (view === 'console') {
+    // Phase banner.
+    if (refs.banner) {
+      let text;
+      if (phase === 'active') text = s.warn && s.patternId ? t('hud.warning', { pattern: i18n.patternName(s.patternId) }) : t('pl.phase.active');
+      else if (phase === 'countdown') text = t('pl.phase.countdown');
+      else if (phase === 'paused') text = t('common.pause');
+      else if (phase === 'ended') text = t('pl.phase.ended');
+      else text = t('op.waitingRound');
+      writeText(refs.banner, text);
+      refs.banner.classList.toggle('is-paused', phase === 'paused');
+      refs.banner.classList.toggle('is-warn', phase === 'active' && Boolean(s.warn));
+    }
+
+    // Runner name/avatar follow snapshots.
+    const runner = store.roster.members.find((m) => m.id === (s.runnerId || store.roundStart?.playerId));
+    const runnerName = store.roundStart?.playerName || runner?.name;
+    if (runnerName) writeText(refs.runnerName, runnerName);
+    if (refs.runnerAvatar && runner?.color) {
+      refs.runnerAvatar.style.background = runner.color;
+      const ch = (runnerName || '?').trim().charAt(0).toUpperCase();
+      writeText(refs.runnerAvatar, ch);
+    }
+
+    // Energy (host authoritative, local regen fallback). Clock is the rAF
+    // performance timestamp, matching lastEnergyPaint's initial value.
+    let energy;
+    if (typeof s.op?.energy === 'number') energy = s.op.energy;
+    else {
+      const dt = lastEnergyPaint ? Math.min(250, now - lastEnergyPaint) : PAINT_INTERVAL_MS;
+      const rate = (store.config?.difficulty === 'easy' ? 14 : store.config?.difficulty === 'hard' ? 10 : 12);
+      ui.localEnergy = clamp(ui.localEnergy + (dt / 1000) * rate, 0, 100);
+      energy = ui.localEnergy;
+    }
+    lastEnergyPaint = now;
+    writeText(refs.energyText, String(Math.round(energy)));
+    if (refs.energyBar) refs.energyBar.style.width = `${energy}%`;
+    if (refs.energyTrack) refs.energyTrack.classList.toggle('is-low', energy < 25);
+
+    // Reconcile host cooldown map.
+    if (s.op?.cd && typeof s.op.cd === 'object') {
+      for (const p of PATTERNS) {
+        if (s.op.cd[p.id] != null) timers.syncRemaining(p.id, s.op.cd[p.id]);
+      }
+    }
+
+    // Queued pattern ids from the host snapshot drive the per-card chip.
+    const queueIds = Array.isArray(s.queueIds) ? s.queueIds : [];
+
+    // Pattern rings + states + phase lock + queue chip.
+    for (const p of PATTERNS) {
+      const c = refs.cards.get(p.id);
+      if (!c) continue;
+      const rem = timers.remaining(p.id);
+      const frac = rem > 0 ? clamp(rem / p.cooldownMs, 0, 1) : 0;
+      if (c.ring) c.ring.style.strokeDashoffset = (RING_C_PATTERN * (1 - frac)).toFixed(1);
+      writeText(c.label, rem > 0 ? formatSeconds(rem) : '');
+      if (c.queueChip) c.queueChip.hidden = !queueIds.includes(p.id);
+      if (c.trigger) {
+        c.trigger.classList.toggle('is-cooling', rem > 0);
+        c.trigger.classList.toggle('is-low-energy', energy < p.cost);
+        c.trigger.classList.toggle('is-current', s.patternId === p.id && phase === 'active');
+        c.trigger.classList.toggle('is-phase-locked', phaseLocked);
+        c.trigger.setAttribute('aria-disabled', phaseLocked || rem > 0 || energy < p.cost ? 'true' : 'false');
+      }
+    }
+
+    // Fine-control cooldown labels + phase lock.
+    for (const { btn, key, cd } of refs.ctrlBtns) {
+      const rem = timers.remaining(key);
+      btn.classList.toggle('is-cooling', rem > 0);
+      btn.classList.toggle('is-phase-locked', phaseLocked);
+      btn.setAttribute('aria-disabled', phaseLocked ? 'true' : 'false');
+      if (cd) cd.textContent = rem > 0 ? ` ${formatSeconds(rem)}s` : '';
+    }
+
+    // Slow-mo ring/label.
+    const sv = slowmoView(s.slowmo || {}, { now: Date.now(), localCdEndsAt: ui.localSlowmoCdEnd });
+    if (refs.slowmoRing) {
+      if (sv.active) refs.slowmoRing.style.strokeDashoffset = (RING_C_SLOWMO * (1 - sv.activeProgress)).toFixed(1);
+      else if (sv.cdMs > 0) refs.slowmoRing.style.strokeDashoffset = (RING_C_SLOWMO * (1 - sv.cdProgress)).toFixed(1);
+      else refs.slowmoRing.style.strokeDashoffset = '0';
+    }
+    writeText(refs.slowmoLabel, sv.active ? t('op.slowmoActive', { s: formatSeconds(sv.leftMs) })
+      : sv.cdMs > 0 ? t('op.slowmoCd', { s: formatSeconds(sv.cdMs) })
+        : `×${sv.charges}`);
+    writeText(refs.slowmoCharges, String(sv.charges));
+    if (refs.slowmoBtn) {
+      refs.slowmoBtn.classList.toggle('is-active', sv.active);
+      refs.slowmoBtn.classList.toggle('is-disabled', !sv.canFire && !sv.active);
+    }
+
+    // Tilt button label sync (icon stays static SVG).
+    if (refs.tiltBtn && ui.lastTiltOn !== store.tiltOn) {
+      ui.lastTiltOn = store.tiltOn;
+      refs.tiltBtn.classList.toggle('is-on', store.tiltOn);
+    }
+    writeText(refs.tiltLabel, store.tiltOn ? t('op.tiltOn') : t('op.tiltEnable'));
+
+    // Sweep controls follow phase and local bias unless the slider is focused.
+    if (refs.slider) {
+      refs.slider.disabled = phaseLocked;
+      if (document.activeElement !== refs.slider) refs.slider.value = String(Math.round(store.sweepBias * 100));
+    }
+    if (refs.sweepPad) {
+      refs.sweepPad.classList.toggle('is-disabled', phaseLocked);
+      refs.sweepPad.setAttribute('aria-valuenow', String(Math.round(store.sweepBias * 100)));
+    }
+    if (refs.knob) refs.knob.style.transform = `translate(${store.sweepBias * 36}px, 0)`;
+  }
+}
+
+// Single rAF driver with a ~30 Hz paint throttle; conn dot is cheap and event
+// driven too, but refresh it here as a safety net.
+function paintFrame(now) {
+  requestAnimationFrame(paintFrame);
+  updateConnDot();
+  if (now - lastPaintAt < PAINT_INTERVAL_MS) return;
+  lastPaintAt = now;
+  paintDynamic(now);
 }
 
 function formatClock(ms) {
@@ -992,7 +1175,7 @@ function formatClock(ms) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-requestAnimationFrame(paintDynamic);
+requestAnimationFrame(paintFrame);
 
 // ---- PWA service worker (secure contexts only) ---------------------------
 
@@ -1009,7 +1192,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
   if (!query.code && saved && saved.code && saved.memberId) {
     store.setSession({
       code: saved.code, token: saved.token || '', pairCode: saved.pairCode || '',
-      memberId: saved.memberId, role: saved.role || 'viewer', name: saved.name || store.session.name,
+      memberId: saved.memberId, memberToken: saved.memberToken || '',
+      role: saved.role || 'viewer', name: saved.name || store.session.name,
       lang: saved.lang || i18n.lang, relay: saved.relay || store.session.relay,
     });
     if (saved.name) { prefs.name = saved.name; savePrefs(prefs); }
@@ -1017,7 +1201,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
     net.setJoinPayload(buildJoinPayload({
       code: saved.code, token: saved.token, pairCode: saved.pairCode,
       role: saved.role || 'viewer', name: saved.name || store.session.name,
-      lang: saved.lang || i18n.lang, client: detectClient(), memberId: saved.memberId,
+      lang: saved.lang || i18n.lang, client: detectClient(),
+      memberId: saved.memberId, memberToken: saved.memberToken || '',
     }));
     ui.justJoined = false;
     net.connect();
