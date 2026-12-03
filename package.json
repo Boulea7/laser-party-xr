@@ -1,0 +1,11 @@
+{
+  "name": "laser-party-xr",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Laser Party / 激光派对 — original MR party game for PICO Space Pro with a zero-install phone PWA and Go relay.",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "MIT"
+}

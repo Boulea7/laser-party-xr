@@ -274,6 +274,13 @@ func (s *Server) staticHandler(dir string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		// Go's built-in MIME table may not know .webmanifest on every host;
+		// pre-set the standard manifest type so PWA installability works.
+		// http.FileServer only overrides Content-Type when the extension has a
+		// registered type, so this header is preserved.
+		if strings.HasSuffix(strings.ToLower(r.URL.Path), ".webmanifest") {
+			w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+		}
 		fileServer.ServeHTTP(w, r)
 	})
 }
