@@ -21,7 +21,7 @@
 | **A 纯网页版** | Mac 跑现有 Go 中继，PICO 浏览器开 LAN 地址，手机扫大厅 QR | 0.5–1.5 人日 | 可行性高、风险低；**零代码改动** | 开源、演示、录屏，以及所有后续方案的**真机闸门**；不上 Vibe Lab（纯 WebXR 参赛资格待确认，规则待复核 #8） |
 | B Android 宿主 + WebView 承载 `web/` | 薄 APK 内嵌 WebView 跑现有前端 | 2–4 人日 | 单独使用有硬伤：本机证据显示 WebView 内 XR 会话可能停在 `none`；且仍依赖笔记本中继，审核员无法独立走通主流程 | 只能作为 C 的壳内承载候选 / 调试路径，**不作为交付形态** |
 | **C Android 宿主内嵌中继** | Kotlin 薄壳 + 预建 `web/`、`phone/` 产物 + 壳内局域网中继 | Kotlin 移植 **10–16 人日**；Go 二进制捷径 6–9 人日但风险高 | 满足 Vibe Lab 一仓一应用等硬红线；主要风险是 XR 切浏览器后壳进程后台网络/回收，须前台服务持有服务 | **推荐的 Vibe Lab / Space Program 主体**；中继用 Kotlin 忠实移植（推荐），Go arm64 打包仅作时间盒备选 |
-| D 原生 Spatial Compose 重写游戏层 | Spatial SDK + Compose 重写渲染与输入，移植纯内核 | 16–26 人日 | 头部位姿与基础 3D 渲染已有本机先例；激光网格所需发光线段/加色/辉光未验证；工期超出剩余 15 天 | 不建议赶本次截止；仅当官方裁定 `webxr_android_hybrid` 不属于四赛道时才必须启动 |
+| D 原生 Spatial Compose 重写游戏层 | Spatial SDK + Compose 重写渲染与输入，移植纯内核 | 16–26 人日 | 头部位姿与基础 3D 渲染已有本机先例；激光网格所需发光线段/加色/辉光未验证；工期超出剩余 15 天 | 不建议赶本次截止；仅当官方裁定 `webxr_android_hybrid` 不属于规则定义的四种作品类型时才必须启动 |
 
 **推荐路径 A+C**：本周内先用约半天做完实验 E0（A 的真机闸门），拿到 `navigator.xr` 与沉浸会话的第一手证据；若 A 通过且用户拍板，立即启动 C1（Kotlin 移植中继 + 薄壳），目标 12-07 前关键实验通过、12-14 前出可装包、12-15/16 提交，留约 3 天审核缓冲。
 
@@ -34,7 +34,7 @@
 - 今天 **2026-12-04（周五）**；Space Program 2026 中国区报名及作品提交截止 **2026-12-19 09:00（UTC+8）**，剩 **15 天**。
 - 评审初筛 12-19 至 12-23；决赛入围公布 12-24；决赛路演 12-26（北京大钟寺）。
 - **线下真机调试场**：2026-12-04 至 12-18，仅**周五/六/日**，北京/上海/广州字节办公室，每天 3 个时段 × 2 小时、每城每时段 ≤ 3 组，**先约先得**。今天 12-04 正是周五，本周末 12-04–06 是第一个窗口，是当面确认参赛资格与真机验证的最佳渠道。
-- 四赛道均为 SDK 形态：① Android 空间应用（Android Spatial SDK / Kotlin Compose）；② Unity 空间应用（PICO Spatial 模式）；③ Unity XR 应用（OpenXR / PICO XR 全沉浸）；④ Unreal XR 应用。**纯 WebXR 网页不属于任一 SDK 类型 → 参评资格待官方确认（规则待复核 #8）**；规则 §2.3 已建议 hybrid 形态先上 Vibe Lab 收 Star。
+- 赛事设**三条赛道**：Spatial 空间应用创作、Unity 空间应用创作、沉浸内容创作（官方规则 PDF（2026-12-04 核对））；规则另定义**四种作品类型**，均为 SDK 形态：① Android 空间应用（Android Spatial SDK / Kotlin Compose）；② Unity 空间应用（PICO Spatial 模式）；③ Unity XR 应用（OpenXR / PICO XR 全沉浸）；④ Unreal XR 应用（③④同属沉浸内容赛道）。**纯 WebXR 网页不属于四种作品类型任一 SDK 形态 → 参评资格待官方确认（规则待复核 #8）**；规则 §2.3 已建议 hybrid 形态先上 Vibe Lab 收 Star。
 
 ### 2.2 本仓现状（2026-12-04 当日复核，[本机证据]）
 
@@ -211,7 +211,7 @@ C 采用「XR 会话跳 PICO 浏览器」模式时，沉浸会话运行在 PICO 
 
 ### 6.3 启动条件
 
-D **仅在官方裁定 `webxr_android_hybrid`（或 C 的薄壳形态）不属于 Space Program 四赛道时才必须启动**（规则 §8.1 四赛道均为 SDK 形态；纯 WebXR/hybrid 资格为待复核 #8；规则 §2.3 建议 hybrid 先上 Vibe Lab 收 Star）。本周末线下北京/上海/广州字节办公室真机场是当面确认该资格的最佳渠道（实验 E4）；若资格被否且团队决定参赛，D 应作为下一周期主体而非本次赶工。
+D **仅在官方裁定 `webxr_android_hybrid`（或 C 的薄壳形态）不属于 Space Program 四种作品类型时才必须启动**（官方规则 PDF（2026-12-04 核对）：三条赛道、四种作品类型，作品类型均为 SDK 形态；纯 WebXR/hybrid 资格为待复核 #8；规则 §2.3 建议 hybrid 先上 Vibe Lab 收 Star）。本周末线下北京/上海/广州字节办公室真机场是当面确认该资格的最佳渠道（实验 E4）；若资格被否且团队决定参赛，D 应作为下一周期主体而非本次赶工。
 
 ---
 
@@ -291,7 +291,7 @@ A 不占关键路径，随时可做并产出演示/录屏；C 的倒排见 5.6�
 ### E4 — 资格与表单口径当面确认（不占开发，利用线下窗口）
 
 - 预约 12-04–12-18 任一周五/六/日北京/上海/广州字节办公室线下真机时段（本周末 12-04–06 首个窗口，先约先得），携带 E0 演示与 E1/E2 结果，当面确认：
-  1. Kotlin 薄壳 + 预建 WebXR 前端（壳内 WebView 或跳 PICO 浏览器）的 `webxr_android_hybrid` 形态能否归入四赛道之一（规则待复核 #8；赛规按 SDK 形态定义四赛道）；
+  1. Kotlin 薄壳 + 预建 WebXR 前端（壳内 WebView 或跳 PICO 浏览器）的 `webxr_android_hybrid` 形态能否归入四种作品类型之一（规则待复核 #8；官方规则 PDF（2026-12-04 核对）按 SDK 形态定义四种作品类型并归入三条赛道）；
   2. Vibe Lab 表单是否强制简体中文隐私政策与 UGC 内容检测（待复核 #11）；
   3. 16 KB LOAD 对齐在当前云打包是否硬卡（待复核 #4）。
 - 若无法到场，走 PICO 开发者工单/官方社群留痕确认；同时按规则 §7.2 用一个最小 Kotlin 工程先走一次真实云打包 + 提交，拿到团队首个审核回执（待复核 #7）。
@@ -306,14 +306,14 @@ A 不占关键路径，随时可做并产出演示/录屏；C 的倒排见 5.6�
 - Vibe Lab 发布指南（仓库 + 40 位 Commit、提交流程、物料）：<https://developer-cn.picoxr.com/document/distribute/upload-to-vibelab/>
 - Vibe Lab 提交要求（Gradle/AGP/JDK、SDK、ABI、16KB、签名、单文件）：<https://developer-cn.picoxr.com/document/distribute/pico-vibelab-requirements/>
 - 中国大陆应用内容准则（简体中文隐私政策等）：<https://developer-cn.picoxr.com/document/distribute/content-review-for-mainland-china/>
-- PICO Space Program 2026 赛规 PDF（截止 12-19 09:00、四赛道、准入门槛）：<https://spaceprogram-cn.picoxr.com/docs/pico-space-program-rules.pdf>
+- PICO Space Program 2026 官方规则 PDF（截止 12-19 09:00、三条赛道与四种作品类型、准入门槛；2026-12-04 核对）：<https://spaceprogram-cn.picoxr.com/docs/pico-space-program-rules.pdf>
 - Space Program 官网（线下真机调试场时间/城市）：<https://spaceprogram-cn.picoxr.com/>
 - Android 前台服务类型（E2 参考）：<https://developer.android.com/develop/background-work/services/fgs/service-types#short-service>
 - Android 停止前台服务应用行为（E2 参考）：<https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping>
 
 ### 9.2 规则全集（本机）
 
-- `/Users/ln/Developer/Personal/vibelab-starter/docs/VIBELAB_RULES.md`：§0 一页速览；§2.1 R1–R12 仓库硬结构；§2.3 技术栈与自动审核范围（含 `webxr_android_hybrid` 长度口径与待复核 #8）；§3.1 Android Spatial 工具链；§3.3 Node 构建禁令；§3.5 16 KB 页对齐；§7.2 审核流程与回执（待复核 #7）；§7.4 内容合规与隐私政策（待复核 #11）；§8.1 时间线与四赛道；§8.2 准入门槛（30 分钟 soak）；§10 待复核清单 #4/#7/#8/#11。
+- `/Users/ln/Developer/Personal/vibelab-starter/docs/VIBELAB_RULES.md`：§0 一页速览；§2.1 R1–R12 仓库硬结构；§2.3 技术栈与自动审核范围（含 `webxr_android_hybrid` 长度口径与待复核 #8）；§3.1 Android Spatial 工具链；§3.3 Node 构建禁令；§3.5 16 KB 页对齐；§7.2 审核流程与回执（待复核 #7）；§7.4 内容合规与隐私政策（待复核 #11）；§8.1 时间线与赛道（三条赛道/四种作品类型）；§8.2 准入门槛（30 分钟 soak）；§10 待复核清单 #4/#7/#8/#11。
 
 ### 9.3 本仓代码锚点（`/Users/ln/Developer/Personal/laser-party-xr/`）
 
