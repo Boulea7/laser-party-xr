@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eef2fb">
+  <title>激光派对 Laser Party</title>
+  <link rel="stylesheet" href="css/hud.css">
+</head>
+<body>
+  <div id="app">
+    <!-- 3D stage (three.js). The canvas is always mounted; screens/HUD overlay it. -->
+    <div id="stage" aria-hidden="true">
+      <canvas id="three-canvas"></canvas>
+      <div id="stage-fallback" class="stage-fallback" hidden></div>
+    </div>
+
+    <!-- Slim connection / mode bar -->
+    <header id="topbar" class="topbar" hidden>
+      <div class="topbar-left">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name" data-i18n="app.title">激光派对</span>
+        <span id="conn-pill" class="conn-pill"><i class="conn-dot"></i><span id="conn-text">—</span></span>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-lang" class="icon-btn" type="button" aria-label="Language">中 / EN</button>
+        <button id="btn-mute" class="icon-btn" type="button" aria-label="Mute">🔊</button>
+        <button id="btn-pause-top" class="icon-btn" type="button" data-i18n="common.pause" hidden>暂停</button>
+      </div>
+    </header>
+
+    <!-- Full-screen menu / flow screens -->
+    <main id="screens" class="screens">
+      <section id="screen-boot" class="screen screen-center" aria-live="polite">
+        <div class="glass-card boot-card">
+          <div class="logo-mark" aria-hidden="true">
+            <svg viewBox="0 0 96 96" width="88" height="88">
+              <defs>
+                <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#FF5A52"/><stop offset="1" stop-color="#FFB347"/>
+                </linearGradient>
+              </defs>
+              <circle cx="48" cy="48" r="42" fill="rgba(255,255,255,.7)" stroke="rgba(31,41,55,.08)"/>
+              <path d="M14 30 H82 M14 48 H82 M14 66 H82" stroke="url(#lg)" stroke-width="5" stroke-linecap="round"/>
+              <circle cx="48" cy="48" r="7" fill="#2F6BFF"/>
+            </svg>
+          </div>
+          <h1 class="app-title" data-i18n="app.title">激光派对</h1>
+          <p class="app-tagline" data-i18n="app.tagline">一人戴头显，全家当导演</p>
+          <div id="boot-status" class="boot-status">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="boot-text" data-i18n="boot.connecting">正在连接中继…</span>
+          </div>
+          <div id="boot-actions" class="boot-actions" hidden>
+            <button id="btn-boot-retry" class="btn btn-primary" type="button" data-i18n="common.retry">重试</button>
+            <p class="hint" data-i18n="menu.relayHint">请先启动中继：./laser-party-relay --lan</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-menu" class="screen screen-center" hidden>
+        <div class="glass-card menu-card">
+          <h1 class="menu-title"><span data-i18n="app.title">激光派对</span></h1>
+          <p class="app-tagline" data-i18n="app.tagline">一人戴头显，全家当导演</p>
+
+          <div id="xr-status" class="xr-status" role="status"></div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span class="field-label" data-i18n="menu.playerName">你的昵称（主持人）</span>
+              <input id="in-host-name" class="input" type="text" maxlength="24" autocomplete="off">
+            </label>
+
+            <div class="field">
+              <span class="field-label" data-i18n="menu.difficulty">难度</span>
+              <div class="segmented" id="seg-difficulty" role="group">
+                <button type="button" data-value="easy" data-i18n="menu.difficulty.chill">轻松</button>
+                <button type="button" data-value="party" class="is-active" data-i18n="menu.difficulty.party">派对</button>
+                <button type="button" data-value="hard" data-i18n="menu.difficulty.frenzy">狂热</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <span class="field-label" data-i18n="menu.duration">回合时长</span>
+              <div class="segmented" id="seg-duration" role="group">
+                <button type="button" data-value="60">60s</button>
+                <button type="button" data-value="75" class="is-active">75s</button>
+                <button type="button" data-value="90">90s</button>
+              </div>
+            </div>
+
+            <div class="field field-row">
+              <label class="switch-row"><input type="checkbox" id="chk-seated"><span class="switch-track"><span class="switch-thumb"></span></span><span data-i18n="menu.seated">坐姿模式（仅手臂）</span></label>
+              <label class="switch-row"><input type="checkbox" id="chk-auto" checked><span class="switch-track"><span class="switch-thumb"></span></span><span data-i18n="menu.autoDirector">自动导演（无手机时）</span></label>
+            </div>
+            <div class="field field-row">
+              <label class="switch-row"><input type="checkbox" id="chk-progressive"><span class="switch-track"><span class="switch-thumb"></span></span><span data-i18n="menu.progressive">热座渐进难度</span></label>
+              <label class="switch-row"><input type="checkbox" id="chk-all" checked><span class="switch-track"><span class="switch-thumb"></span></span><span data-i18n="menu.allPatterns">开放全部图案</span></label>
+            </div>
+
+            <div class="field">
+              <span class="field-label" data-i18n="menu.turnsPerPlayer">每人回合数</span>
+              <div class="segmented" id="seg-turns" role="group">
+                <button type="button" data-value="1" class="is-active">1</button>
+                <button type="button" data-value="2">2</button>
+                <button type="button" data-value="3">3</button>
+              </div>
+            </div>
+
+            <div class="field field-row">
+              <label class="slider-row">
+                <span data-i18n="menu.sfxVolume">音效音量</span>
+                <input id="rng-sfx" type="range" min="0" max="100" value="90">
+              </label>
+              <label class="slider-row">
+                <span data-i18n="menu.headSensitivity">头部灵敏度</span>
+                <input id="rng-sens" type="range" min="80" max="120" value="100">
+              </label>
+            </div>
+            <label class="switch-row"><input type="checkbox" id="chk-reduced"><span class="switch-track"><span class="switch-thumb"></span></span><span data-i18n="menu.reducedMotion">减少动态效果</span></label>
+          </div>
+
+          <div class="menu-actions">
+            <button id="btn-create" class="btn btn-primary btn-large" type="button" data-i18n="menu.create">创建派对房间</button>
+            <button id="btn-howto-menu" class="btn btn-ghost" type="button" data-i18n="menu.howto">玩法说明</button>
+            <button id="btn-enter-xr" class="btn btn-xr" type="button" hidden data-i18n="menu.enterMr">进入 MR 派对</button>
+          </div>
+          <p id="desktop-hint" class="hint hint-desktop" data-i18n="menu.desktopHint"></p>
+          <p class="hint safety" data-i18n="menu.safety"></p>
+        </div>
+      </section>
+
+      <section id="screen-lobby" class="screen screen-lobby" hidden>
+        <div class="lobby-wrap">
+          <div class="glass-card lobby-main">
+            <div class="lobby-head">
+              <div>
+                <h2 data-i18n="lobby.title">派对大厅</h2>
+                <div class="lobby-code-row">
+                  <span class="lobby-code" id="lobby-code">----</span>
+                  <span class="lobby-pair" id="lobby-pair"></span>
+                </div>
+              </div>
+              <div class="lobby-head-actions">
+                <button id="btn-copy-url" class="btn btn-soft" type="button" data-i18n="common.copy">复制链接</button>
+                <button id="btn-close-room" class="btn btn-danger-ghost" type="button" data-i18n="lobby.leave">关闭房间</button>
+              </div>
+            </div>
+            <div class="lobby-body">
+              <div class="qr-col">
+                <div class="qr-frame"><img id="lobby-qr" alt="Join QR" width="220" height="220"></div>
+                <p class="qr-hint" data-i18n="lobby.qrHint">手机扫码，零安装加入</p>
+                <p class="join-url" id="lobby-url"></p>
+              </div>
+              <div class="roster-col">
+                <h3><span data-i18n="lobby.members">派对成员</span> <span id="phones-count" class="count-pill">0</span></h3>
+                <ul id="member-list" class="member-list"></ul>
+                <h3 data-i18n="lobby.turnOrder">出场顺序</h3>
+                <ol id="turn-order" class="turn-order"></ol>
+              </div>
+            </div>
+            <div class="lobby-config" id="lobby-config"></div>
+            <div class="lobby-foot">
+              <span id="lobby-status" class="lobby-status"></span>
+              <button id="btn-start-turn" class="btn btn-primary btn-large" type="button"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-calib" class="screen screen-center" hidden>
+        <div class="glass-card calib-card">
+          <h2 data-i18n="cal.title">校准站位</h2>
+          <div class="cal-ring" aria-hidden="true"><div class="cal-ring-inner"></div></div>
+          <p id="cal-body" class="cal-body"></p>
+          <p class="hint" data-i18n="cal.planeNote">激光墙将固定在你前方约 2 米</p>
+          <p id="cal-desktop-note" class="hint" data-i18n="cal.desktopNote" hidden></p>
+          <div class="cal-actions">
+            <button id="btn-cal-confirm" class="btn btn-primary btn-large" type="button" data-i18n="cal.confirm">确认校准，开始倒计时</button>
+            <button id="btn-cal-skip" class="btn btn-ghost" type="button" data-i18n="cal.skip">沿用上次校准</button>
+            <button id="btn-cal-back" class="btn btn-ghost" type="button" data-i18n="common.back">返回</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-howto" class="screen screen-center" hidden>
+        <div class="glass-card howto-card">
+          <h2 data-i18n="howto.title">玩法说明</h2>
+          <ol class="howto-steps">
+            <li data-i18n="howto.1"></li>
+            <li data-i18n="howto.2"></li>
+            <li data-i18n="howto.3"></li>
+            <li data-i18n="howto.4"></li>
+          </ol>
+          <p class="howto-safety">⚠️ <span data-i18n="howto.safety"></span></p>
+          <button id="btn-howto-close" class="btn btn-primary btn-large" type="button" data-i18n="howto.close">明白了</button>
+        </div>
+      </section>
+
+      <section id="screen-standings" class="screen screen-center" hidden>
+        <div class="glass-card standings-card">
+          <h2 data-i18n="sum.standings">派对总榜</h2>
+          <div id="champion-banner" class="champion-banner" hidden>
+            <div class="champion-crown">👑</div>
+            <div class="champion-title" data-i18n="sum.champion">激光派对之王</div>
+            <div id="champion-name" class="champion-name"></div>
+          </div>
+          <ol id="standings-list" class="standings-list"></ol>
+          <div class="standings-actions">
+            <button id="btn-rematch-party" class="btn btn-primary btn-large" type="button" data-i18n="sum.rematchParty">再来一场（同名单）</button>
+            <button id="btn-standings-lobby" class="btn btn-ghost" type="button" data-i18n="sum.backLobby">返回大厅</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- In-round HUD (DOM overlay; also used as dom-overlay in XR when available) -->
+    <div id="hud" class="hud" hidden>
+      <div class="hud-top">
+        <div class="hud-time-card glass-hud">
+          <div class="hud-time-row">
+            <span class="hud-label" data-i18n="hud.time">时间</span>
+            <span id="hud-time" class="hud-time tnum">75</span>
+          </div>
+          <div class="time-track"><i id="hud-time-bar" class="time-bar"></i></div>
+        </div>
+
+        <div class="hud-warning" id="hud-warning" hidden>
+          <span class="warn-icon">⚠</span><span id="hud-warning-text"></span>
+        </div>
+
+        <div class="hud-score-card glass-hud">
+          <div class="hud-score-row">
+            <span class="hud-label" data-i18n="hud.score">得分</span>
+            <span id="hud-score" class="hud-score tnum">0</span>
+          </div>
+          <div class="hud-combo-row">
+            <span id="hud-combo" class="hud-combo tnum">0</span>
+            <span id="hud-mult" class="hud-mult">×1.0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-mid">
+        <div id="countdown-big" class="countdown-big" hidden>3</div>
+        <div id="float-layer" class="float-layer"></div>
+        <div id="reaction-layer" class="reaction-layer"></div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-shields glass-hud">
+          <span class="hud-label" data-i18n="hud.shields">护盾</span>
+          <div id="hud-shields" class="shield-row"></div>
+        </div>
+        <div class="hud-wave glass-hud">
+          <div id="hud-wave-index" class="hud-wave-index">—</div>
+          <div id="hud-pattern" class="hud-pattern">—</div>
+          <div id="hud-slowmo" class="hud-slowmo" hidden>⏳ <span id="hud-slowmo-text"></span></div>
+          <div id="hud-director" class="hud-director"></div>
+        </div>
+        <div class="hud-buttons">
+          <button id="btn-hud-mute" class="icon-btn hud-icon" type="button" aria-label="Mute">🔊</button>
+          <button id="btn-hud-pause" class="icon-btn hud-icon hud-pause-btn" type="button" aria-label="Pause">❚❚</button>
+        </div>
+      </div>
+
+      <div id="subtitle-bar" class="subtitle-bar" hidden></div>
+
+      <!-- Pause overlay -->
+      <div id="pause-overlay" class="overlay" hidden>
+        <div class="glass-card pause-card">
+          <h2 data-i18n="pause.title">暂停</h2>
+          <button id="btn-pause-resume" class="btn btn-primary btn-large" type="button" data-i18n="pause.resume">继续游戏</button>
+          <button id="btn-pause-restart" class="btn btn-soft" type="button" data-i18n="pause.restart">重新开始本回合</button>
+          <button id="btn-pause-lobby" class="btn btn-danger-ghost" type="button" data-i18n="pause.lobby">返回大厅</button>
+        </div>
+      </div>
+
+      <!-- Round summary card -->
+      <div id="summary-overlay" class="overlay" hidden>
+        <div class="glass-card summary-card" id="summary-card"></div>
+      </div>
+    </div>
+
+    <div id="toasts" class="toast-stack" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

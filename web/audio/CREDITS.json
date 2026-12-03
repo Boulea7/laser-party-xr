@@ -1,0 +1,126 @@
+{
+  "generatedBy": "scripts/sync-audio.mjs",
+  "library": "pico-asset-library/audio",
+  "note": "All cues are CC0-1.0 (public domain dedication). Runtime shaping (rate/gain/lowpass) is applied by web/js/audio.js.",
+  "cues": [
+    {
+      "cueId": "ui_tap",
+      "file": "cues/ui_tap.wav",
+      "sourceName": "Btn.wav",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://opengameart.org/sites/default/files/SFX_0.zip"
+    },
+    {
+      "cueId": "ui_back",
+      "file": "cues/ui_back.wav",
+      "sourceName": "Button 8.wav",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://opengameart.org/sites/default/files/SFX_0.zip"
+    },
+    {
+      "cueId": "ui_confirm",
+      "file": "cues/ui_confirm.ogg",
+      "sourceName": "531512_cogfirestudios_positive-blip-effect_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/531/531512_7614679-hq.ogg"
+    },
+    {
+      "cueId": "count_go",
+      "file": "cues/count_go.ogg",
+      "sourceName": "717771_1bob_victory-chime_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/717/717771_11611892-hq.ogg"
+    },
+    {
+      "cueId": "pattern_activate",
+      "file": "cues/pattern_activate.mp3",
+      "sourceName": "Laser Sound 3 VOL Up.mp3",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://opengameart.org/sites/default/files/SFX_0.zip"
+    },
+    {
+      "cueId": "warn",
+      "file": "cues/warn.ogg",
+      "sourceName": "alarm_01.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://opengameart.org/sites/default/files/sfx_loops.zip"
+    },
+    {
+      "cueId": "sweep_whoosh",
+      "file": "cues/sweep_whoosh.wav",
+      "sourceName": "whoosh2.wav",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://opengameart.org/sites/default/files/whoosh2_0.wav"
+    },
+    {
+      "cueId": "slowmo",
+      "file": "cues/slowmo.ogg",
+      "sourceName": "856168_brktkrgll_cyberpunk-glitch-hologram-transition-whoosh_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/856/856168_18901108-hq.ogg"
+    },
+    {
+      "cueId": "near_miss",
+      "file": "cues/near_miss.ogg",
+      "sourceName": "418164_johnnyguitar01_gentle-chime-tree-wav_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/418/418164_4844309-hq.ogg"
+    },
+    {
+      "cueId": "combo_milestone",
+      "file": "cues/combo_milestone.ogg",
+      "sourceName": "708025_soup-underscore_wooden-wind-chime-in-breeze-sfx_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/708/708025_14714083-hq.ogg"
+    },
+    {
+      "cueId": "hit_oooo",
+      "file": "cues/hit_oooo.ogg",
+      "sourceName": "crowd-oooo.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://opengameart.org/sites/default/files/oooooooooo.ogg"
+    },
+    {
+      "cueId": "shield_alarm",
+      "file": "cues/shield_alarm.ogg",
+      "sourceName": "alarm_02.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://opengameart.org/sites/default/files/sfx_loops.zip"
+    },
+    {
+      "cueId": "crowd_shout",
+      "file": "cues/crowd_shout.ogg",
+      "sourceName": "crowd-shouting.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://opengameart.org/sites/default/files/crowd_shouting_0.ogg"
+    },
+    {
+      "cueId": "round_end",
+      "file": "cues/round_end.ogg",
+      "sourceName": "717771_1bob_victory-chime_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/717/717771_11611892-hq.ogg"
+    },
+    {
+      "cueId": "champion",
+      "file": "cues/champion.ogg",
+      "sourceName": "619840_cogfirestudios_achievement-accomplish-jingle-app-ui_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/619/619840_7614679-hq.ogg"
+    },
+    {
+      "cueId": "error_deny",
+      "file": "cues/error_deny.ogg",
+      "sourceName": "865975_cvltiv8r_soft-glitch-notification-fx_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/865/865975_2520418-hq.ogg"
+    },
+    {
+      "cueId": "ambience",
+      "file": "cues/ambience.ogg",
+      "sourceName": "221570_alaskarobotics_ambient-spacecraft-hum_hq.ogg",
+      "license": "CC0-1.0",
+      "sourceUrl": "https://cdn.freesound.org/previews/221/221570_1282865-hq.ogg"
+    }
+  ]
+}

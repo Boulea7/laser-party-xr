@@ -324,6 +324,8 @@ func (s *Server) dispatch(c *Conn, data []byte) {
 		s.handleSyncRequest(c, env)
 	case MsgRoleUpdate:
 		s.handleRoleUpdate(c, env)
+	case MsgOpAck, MsgStateFull:
+		s.handleHostUnicast(c, env)
 	case MsgLobbyConfig, MsgRoundStart, MsgState, MsgEvent, MsgHostKick, MsgHostClose:
 		s.handleHostMessage(c, env)
 	default:
@@ -808,6 +810,35 @@ func (s *Server) handleHostMessage(c *Conn, env Envelope) {
 
 	// Host-originated broadcasts go to all other members (no sender loopback).
 	room.broadcast(Envelope{T: env.T, From: c.member.ID, Payload: env.Payload}, c.member.ID)
+}
+
+// handleHostUnicast routes host-only point-to-point messages (op.ack and
+// state.full per GDD §12.3) to the member named by env.To. The relay does not
+// inspect the payload; it only authenticates the sender as the room host and
+// verifies the target is a current room member.
+func (s *Server) handleHostUnicast(c *Conn, env Envelope) {
+	if c.member.Role != RoleHost || c.member.ID != c.room.HostID {
+		s.sendConnError(c, ErrNotHost, "this message is host-only", env.T)
+		return
+	}
+	toID := strings.TrimSpace(env.To)
+	if toID == "" {
+		s.sendConnError(c, ErrBadRequest, "unicast message requires \"to\"", env.T)
+		return
+	}
+	c.room.mu.RLock()
+	target := c.room.Members[toID]
+	c.room.mu.RUnlock()
+	if target == nil {
+		s.sendConnError(c, ErrBadRequest, "unknown target member", toID)
+		return
+	}
+	c.room.sendTo(target, Envelope{
+		T:       env.T,
+		From:    c.member.ID,
+		To:      toID,
+		Payload: env.Payload,
+	})
 }
 
 func (s *Server) handleKick(c *Conn, env Envelope) {
