@@ -2,7 +2,7 @@
 
 The Laser Party relay is MIT-licensed (see [`LICENSE`](./LICENSE)). It depends
 on the following permissively licensed Go modules, resolved from the offline
-module cache (`GOMODCACHE=/Users/ln/go/pkg/mod`) and recorded in `go.mod` /
+module cache (`GOMODCACHE=~/go/pkg/mod`) and recorded in `go.mod` /
 `go.sum`. Full license texts are copied in [`licenses/`](./licenses/).
 
 | Module | Version | License | License file |

@@ -1,18 +1,23 @@
 // sync-audio.mjs — copy the GDD §11.2 cue selection from the local CC0 asset
 // library into web/audio/cues and generate CREDITS.json + docs/AUDIO_CREDITS.md.
 //
-// Source library (read-only): /Users/ln/Developer/Personal/pico-asset-library/audio
+// Source library (read-only): ~/Developer/Personal/pico-asset-library/audio
+// Override the library location with the PICO_ASSET_LIBRARY environment variable.
 // The manifest "path" values are prefixed with "audio/" while the manifest lives
 // inside that directory, so the prefix is stripped when resolving files.
 //
 // Run: node scripts/sync-audio.mjs
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, extname } from 'node:path';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');
-const LIB = '/Users/ln/Developer/Personal/pico-asset-library/audio';
+// Location-independent default: <home>/Developer/Personal/pico-asset-library/audio.
+// Set PICO_ASSET_LIBRARY to point at the CC0 audio library on another machine.
+const LIB = process.env.PICO_ASSET_LIBRARY
+  || join(homedir(), 'Developer', 'Personal', 'pico-asset-library', 'audio');
 
 // cueId -> source path relative to the audio library root (no leading audio/).
 // Several cues share one source file; runtime rate/gain shaping is in web/js/audio.js.

@@ -7,7 +7,7 @@
 | 推荐结论 | **A + C**：先做纯网页版 A 作为真机闸门与演示；Vibe Lab 主体做 C（Android 宿主内嵌中继，Kotlin 忠实移植优先） |
 | 结论置信度 | **medium**（官方文档为当日抓取明文；关键 XR/后台行为仍缺本仓真机回执，见第 8 节实验） |
 | 证据基准日 | 2026-12-04（官方页面当日抓取；本机引用当日逐一复核行号） |
-| 上游规则依据 | [`/Users/ln/Developer/Personal/vibelab-starter/docs/VIBELAB_RULES.md`](../../vibelab-starter/docs/VIBELAB_RULES.md)（下称「规则」） |
+| 上游规则依据 | [`~/Developer/Personal/vibelab-starter/docs/VIBELAB_RULES.md`](../../vibelab-starter/docs/VIBELAB_RULES.md)（下称「规则」） |
 | 关联文档 | [`GDD.md`](GDD.md)（游戏设计真相源）、[`../README.md`](../README.md)（路线图） |
 
 > 证据标注约定：**[官方明文]** 官方页面 / 赛规 PDF / CLI 契约中可逐字查得；**[本机证据]** 本机已有项目、笔记与本仓代码的当日复核；**[实践推断]** 团队踩坑与工程经验，非平台承诺。
@@ -38,7 +38,7 @@
 
 ### 2.2 本仓现状（2026-12-04 当日复核，[本机证据]）
 
-- 仓库 `/Users/ln/Developer/Personal/laser-party-xr`，分支 `main`，HEAD `16367bb`（`fix(ui): readable score popups, glowing lasers and SVG icons`，2026-12-04 06:04 +0800），工作区干净；**无 git remote**。
+- 仓库 `laser-party-xr`（本仓根目录），分支 `main`，HEAD `16367bb`（`fix(ui): readable score popups, glowing lasers and SVG icons`，2026-12-04 06:04 +0800），工作区干净；**无 git remote**。
 - GitHub 实测（`gh`）：`Boulea7/laser-party-xr` 不存在；`Boulea7/neon-coaster-xr` 已公开（2026-12-03 推送）。Vibe Lab 只收 **GitHub 仓库 URL + 完整 40 位 Commit ID**（规则 §0、§2.1 R1–R2），因此提交前必须先获用户授权创建公开仓并推送（见第 7 节决策①）。
 - 测试基线：调研复跑 `node --test test/` 为 **99/99 通过**、`(cd relay && GOPROXY=off go test ./...)` 通过；本文落盘前在 HEAD `16367bb` 复跑：Node 为 **107/107 通过**（该提交新增 `test/float-popups.test.js` 8 个用例），Go 侧 `GOPROXY=off go test ./... -count=1` 通过（relay 包 5.5s；`relay/*_test.go` 共 **45 个 `Test` 函数**）。
 - Go 中继交叉编译产物 `/tmp/lp-relay-arm64`：`ELF 64-bit LSB executable, ARM aarch64, statically linked`，11,185,783 字节（约 11.2 MB）；当日解析程序头确认 **3 个 `PT_LOAD` 的 `p_align` 均为 `0x10000`（64 KiB）**，满足 Vibe Lab 16 KB 线（LOAD 对齐 ≥ `0x4000`，规则 §3.5）。
@@ -62,7 +62,7 @@
 ### 3.3 官方依据与团队先例
 
 - **[官方明文]** PICO 官方 Web 文档 <https://developer.picoxr.com/document/web/>（2026-12-04 抓取；中文页元数据标注 2026-12-01 更新）：PICO OS 6 的三种运行时——**Web App Runtime、PICO Browser、WebView**——均支持通过 WebXR API 启动沉浸会话（同 URL 页内 `webxr_os6_intro` 逐字说明；中文 `/document/web/` 运行时清单第 5 项为 WebXR API）。
-- **[本机证据]** 团队项目 Neon Coaster 已在 PICO Browser（`com.picoxr.browser`）中跑通 `immersive-vr` / `immersive-ar`：`/Users/ln/Developer/Personal/neon-coaster-xr/README.md:92`（中文）与 `:235`（英文）均记载 APK 经 `http://127.0.0.1:18477/` 提供游戏，「如果内嵌 WebView 缺少相应能力，应用会将同一条路线交给 PICO 浏览器」，浏览器站台请求 `immersive-vr` 或 `immersive-ar` 会话。该仓 `Boulea7/neon-coaster-xr` 已公开。
+- **[本机证据]** 团队项目 Neon Coaster 已在 PICO Browser（`com.picoxr.browser`）中跑通 `immersive-vr` / `immersive-ar`：`~/Developer/Personal/neon-coaster-xr/README.md:92`（中文）与 `:235`（英文）均记载 APK 经 `http://127.0.0.1:18477/` 提供游戏，「如果内嵌 WebView 缺少相应能力，应用会将同一条路线交给 PICO 浏览器」，浏览器站台请求 `immersive-vr` 或 `immersive-ar` 会话。该仓 `Boulea7/neon-coaster-xr` 已公开。
 
 ### 3.4 风险与缓解
 
@@ -82,9 +82,9 @@ A **不占 Vibe Lab 关键路径**，随时可做，产出真机演示与录屏�
 ### 4.1 官方口径与本机证据的矛盾
 
 - **[官方明文]** PICO 现文档称 PICO OS 6 内嵌 WebView 也支持标准 WebXR 进入全空间（<https://developer.picoxr.com/document/web/> 运行时清单含 WebView）。
-- **[本机证据] 反向证据一：WebView 内 XR 会话可能不成立。** `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/DEVELOPER_FIELD_NOTES.md:34` 记录一次原生 APK WebView 游戏真机实测：「一次游戏实测里，页面报告支持沉浸式 VR，单目窗口也有动画，**活动 XR 会话仍为 `none`**」；同段强调「验收沉浸显示时，要在实际进入后记录会话模式与双眼呈现」。
-- **[本机证据] 反向证据二：团队生产壳已用 JavascriptInterface 把 XR 按钮跳 PICO 浏览器。** Neon 的 `/Users/ln/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/MainActivity.kt:58-92` 暴露 `@JavascriptInterface openPicoBrowser(...)` / `openPicoBrowserWithSettings(...)`，把 `full_vr`/`comfort_vignette`/`mr_passthrough` 映射为 `immersive-vr`/`immersive-ar` 并构造带参 URL，在 `runOnUiThread { launchInPicoWebXrBrowser(targetUrl) }`（调用点在 `:92` 附近；跳转实现见 `:200-223`）；README `:92`/`:235` 的措辞是「**如果内嵌 WebView 缺少相应能力时**」才跳浏览器——即 WebView 路径在团队真机上不可靠。
-- **[本机证据] 反向证据三：PICO OS 6 内嵌 WebView 有独家渲染坑。** `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` §3.6（`:340` 起）记录：`SpatialLaunchActivity` 通过空间合成器挂载窗口时把宿主 `DecorView` 保持在 `View.INVISIBLE`，裸 `WebView` 的 Chromium `AwContents` 继承不可见状态，`document.visibilityState === "hidden"`，渲染/合成降为 **0 FPS 空白**（根 CSS 缺视口高度时 `#root` 还会塌成 height:0）；根治模板是 `SpatialVisibleWebView` 子类（覆写 `VISIBLE` + `LAYER_TYPE_HARDWARE` + `onResume()`，见 `:349-352` 起）并在 Manifest 为 application/LaunchActivity 配 `Theme.Translucent.NoTitleBar.Fullscreen` 与 `hardwareAccelerated="true"`（总表第 22 行）。
+- **[本机证据] 反向证据一：WebView 内 XR 会话可能不成立。** `~/Developer/Personal/pico-space-pro-kit/docs/DEVELOPER_FIELD_NOTES.md:34` 记录一次原生 APK WebView 游戏真机实测：「一次游戏实测里，页面报告支持沉浸式 VR，单目窗口也有动画，**活动 XR 会话仍为 `none`**」；同段强调「验收沉浸显示时，要在实际进入后记录会话模式与双眼呈现」。
+- **[本机证据] 反向证据二：团队生产壳已用 JavascriptInterface 把 XR 按钮跳 PICO 浏览器。** Neon 的 `~/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/MainActivity.kt:58-92` 暴露 `@JavascriptInterface openPicoBrowser(...)` / `openPicoBrowserWithSettings(...)`，把 `full_vr`/`comfort_vignette`/`mr_passthrough` 映射为 `immersive-vr`/`immersive-ar` 并构造带参 URL，在 `runOnUiThread { launchInPicoWebXrBrowser(targetUrl) }`（调用点在 `:92` 附近；跳转实现见 `:200-223`）；README `:92`/`:235` 的措辞是「**如果内嵌 WebView 缺少相应能力时**」才跳浏览器——即 WebView 路径在团队真机上不可靠。
+- **[本机证据] 反向证据三：PICO OS 6 内嵌 WebView 有独家渲染坑。** `~/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` §3.6（`:340` 起）记录：`SpatialLaunchActivity` 通过空间合成器挂载窗口时把宿主 `DecorView` 保持在 `View.INVISIBLE`，裸 `WebView` 的 Chromium `AwContents` 继承不可见状态，`document.visibilityState === "hidden"`，渲染/合成降为 **0 FPS 空白**（根 CSS 缺视口高度时 `#root` 还会塌成 height:0）；根治模板是 `SpatialVisibleWebView` 子类（覆写 `VISIBLE` + `LAYER_TYPE_HARDWARE` + `onResume()`，见 `:349-352` 起）并在 Manifest 为 application/LaunchActivity 配 `Theme.Translucent.NoTitleBar.Fullscreen` 与 `hardwareAccelerated="true"`（总表第 22 行）。
 
 ### 4.2 即使 WebView XR 成立，B 仍有交付硬伤
 
@@ -153,19 +153,19 @@ PICO Space Pro（一台头显）
 
 - WebSocket：Maven Central 的 `org.java-websocket:Java-WebSocket`（纯 Java，可在 Android 前台服务中运行；注意其线程模型与本仓 writePump/慢消费者队列的等价实现）。
 - HTTP 静态服务 + API + QR SVG：可直接复刻团队两个**纯 Kotlin 裸 `ServerSocket` 局域网服务先例**，不必引入 Ktor/Netty（云构建依赖面越小越好）：
-  - Neon `/Users/ln/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/LocalGameHttpServer.kt`：裸 `ServerSocket` + accept 线程 +  worker 线程池的 HTTP/1.1 静态服务，从 `assets/web/` 提供离线游戏；类注释明确写道：**「Serving over `127.0.0.1` satisfies the W3C Secure Context requirement so both embedded WebView and PICO OS 6 Browser (`com.picoxr.browser`) unlock full OpenXR `immersive-vr` and `immersive-ar` passthrough sessions 100% offline.」** 生命周期由同目录 `NeonCoasterApp.kt:11-16` 持有（`lateinit var localServer`），`MainActivity.kt:30` 注释引用。
-  - GazeDrop `/Users/ln/Developer/Personal/gazedrop-xr/android/app/src/main/kotlin/dev/gazedrop/xr/network/LocalPeerReceiverServer.kt`：另一个裸 `ServerSocket` 局域网接收服务先例（含协程作用域与并发 Map）。
+  - Neon `~/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/LocalGameHttpServer.kt`：裸 `ServerSocket` + accept 线程 +  worker 线程池的 HTTP/1.1 静态服务，从 `assets/web/` 提供离线游戏；类注释明确写道：**「Serving over `127.0.0.1` satisfies the W3C Secure Context requirement so both embedded WebView and PICO OS 6 Browser (`com.picoxr.browser`) unlock full OpenXR `immersive-vr` and `immersive-ar` passthrough sessions 100% offline.」** 生命周期由同目录 `NeonCoasterApp.kt:11-16` 持有（`lateinit var localServer`），`MainActivity.kt:30` 注释引用。
+  - GazeDrop `~/Developer/Personal/gazedrop-xr/android/app/src/main/kotlin/dev/gazedrop/xr/network/LocalPeerReceiverServer.kt`：另一个裸 `ServerSocket` 局域网接收服务先例（含协程作用域与并发 Map）。
 - QR：用 ZXing（`com.google.zxing:core` + Android 嵌入或直接生成位图/SVG），或照 `relay/qr.go` 的 SVG 路径用 Kotlin 字符串/SVG 渲染等价实现（QR 编码算法本身可复用成熟库，SVG 外壳自绘）。
 - 前端产物：把 `web/`（含 `vendor/three`、`audio/cues`）与 `phone/` 原样放入 `app/src/main/assets/`，由 Kotlin 静态处理器按现有路由（`/`、`/phone/`、`/audio/`）提供；CSP 等安全响应头在 Kotlin 侧等价设置。
 
-**权限与审核面**：`INTERNET` 是安装时普通权限（Neon `/Users/ln/Developer/Personal/neon-coaster-xr/android/app/src/main/AndroidManifest.xml:4` 已声明 `<uses-permission android:name="android.permission.INTERNET" />`）；服务全部在局域网、无持久化、无遥测、不连外部服务，审核风险**中低**。需要新增的是前台服务权限与类型（见 5.5）。
+**权限与审核面**：`INTERNET` 是安装时普通权限（Neon `~/Developer/Personal/neon-coaster-xr/android/app/src/main/AndroidManifest.xml:4` 已声明 `<uses-permission android:name="android.permission.INTERNET" />`）；服务全部在局域网、无持久化、无遥测、不连外部服务，审核风险**中低**。需要新增的是前台服务权限与类型（见 5.5）。
 
 ### 5.4 C2：Go arm64 二进制打包捷径（6–9 人日，风险高，仅时间盒备选）
 
 - **已验证的有利条件 [本机证据]**：`/tmp/lp-relay-arm64` 为静态链接 ARM64 ELF，11.2 MB，三个 PT_LOAD 对齐 `0x10000`（过 16 KB 线）；Go 中继本身已被 45 个测试与本仓 99/107 个前端测试间接覆盖，协议行为零移植偏差。
 - **做法**：把可执行文件改名为 `lib*.so` 放入 `app/src/main/jniLibs/arm64-v8a/` 随 APK 分发，壳启动时用 `ProcessBuilder` 从原生库路径拉起，Kotlin 壳只负责 WebView/浏览器与生命周期。
 - **风险（均有本机证据或平台政策依据）**：
-  1. **Android 16 Phantom Process Killer**：`/Users/ln/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` 总表第 15 行与 §2.3（`:164`）记录 Android 16 `ActivityManager` Phantom Process Killer 默认上限仅 32 个子进程，后台服务跑几分钟可能被 `SIGKILL`（团队在 Termux/后台服务上实测）；`ProcessBuilder` 拉起的 Go 进程正是子进程。
+  1. **Android 16 Phantom Process Killer**：`~/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` 总表第 15 行与 §2.3（`:164`）记录 Android 16 `ActivityManager` Phantom Process Killer 默认上限仅 32 个子进程，后台服务跑几分钟可能被 `SIGKILL`（团队在 Termux/后台服务上实测）；`ProcessBuilder` 拉起的 Go 进程正是子进程。
   2. **SELinux 执行路径**：从 `jniLibs` 解压/映射的 `.so` 路径执行改名可执行文件可能被 SELinux 拒绝（`execve` 权限/文件上下文），需要真机日志确认；`extractNativeLibs` 与打包方式也影响路径。
   3. **人工审核与云打包风险**：把可执行文件伪装成 `.so`、运行时拉起本地服务，可能触发 Vibe Lab 人工审核对「未知原生可执行 / 本地监听服务」的质疑；云端自动打包/校验脚本若检查 ELF 符号或 `.so` 用途也可能失败。团队此前无真实 Vibe Lab 云打包/审核回执（规则 §7.2、待复核 #7），首次提交不宜叠加这类高不确定性。
 - **定位**：仅当 C1 Kotlin 移植在 12-07 前明显延期、且用户选择抢截止时，作为**时间盒 ≤1 天的探针备选**（实验 E3）；探针任一硬阻即回退 C1 或退回 A + 线下/工单渠道。
@@ -174,7 +174,7 @@ PICO Space Pro（一台头显）
 
 C 采用「XR 会话跳 PICO 浏览器」模式时，沉浸会话运行在 PICO Browser 进程，宿主壳进程退到后台；而中继 ServerSocket 与 WS 连接由壳内前台服务持有。后台 UID 的网络策略与进程回收是 C 的头号工程风险。
 
-- **[本机证据]** `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/WIRELESS_AND_NETWORKING.md:210` 记录同一台 Space Pro 上的对照：后台测试应用生效限制为 `APP_BACKGROUND` 时，同一 UID 系统 DNS 三个公开域名全部解析失败、向 VPN 解析器发 UDP 得 `EPERM`；**只启动该应用的标准短时前台服务后，生效限制变为 `NONE`**，域名解析与 HTTPS 证书全部恢复；复现可用 `dumpsys netpolicy` 核对取样时应用处于后台/前台服务/前台界面。
+- **[本机证据]** `~/Developer/Personal/pico-space-pro-kit/docs/WIRELESS_AND_NETWORKING.md:210` 记录同一台 Space Pro 上的对照：后台测试应用生效限制为 `APP_BACKGROUND` 时，同一 UID 系统 DNS 三个公开域名全部解析失败、向 VPN 解析器发 UDP 得 `EPERM`；**只启动该应用的标准短时前台服务后，生效限制变为 `NONE`**，域名解析与 HTTPS 证书全部恢复；复现可用 `dumpsys netpolicy` 核对取样时应用处于后台/前台服务/前台界面。
 - 同文 `:212` 记录空间窗口管理器关闭主窗口后 Android 以 `STOP APP` 终止同包进程与前台服务（FlClash 案例），说明 PICO 空间窗口生命周期与普通手机不同。
 - **缓解设计**：用**前台服务（Foreground Service）**持有 `ServerSocket`、accept 线程、WS hub 与服务生命周期，而不是放在 Activity/Application 普通线程；按目标 SDK 35/36 声明正确的 FGS 类型与权限（局域网服务可评估 `connectedDevice` 或 `dataSync` 类型及 Android 14+ 的运行时要求，需真机验证）；在壳内提供常驻通知/空间窗口状态处理；进程被杀后的恢复策略（服务重启 + 手机凭 memberToken 重连，本仓协议已有 60 s 主机宽限与 3 分钟成员清扫，移植时保留参数）。
 - 若 E1 证明壳内 WebView 可直接进 XR，则游戏与中继同进程，后台问题大幅简化（但仍需处理 WebView 0FPS 坑与 XR 会话期间的生命周期）。
@@ -199,9 +199,9 @@ C 采用「XR 会话跳 PICO 浏览器」模式时，沉浸会话运行在 PICO 
 
 ### 6.1 已被本机在研应用证实可用的 API
 
-- **头部位姿（世界系米制）**：`/Users/ln/Developer/Personal/netsight-mr/android/app/src/main/kotlin/dev/netsight/mr/spatial/SpatialTrackingController.kt:340-355` 声明 `HMDTrackingProvider` 等 provider 并在 `start()` 中 `HMDTrackingProvider().also { it.start() }`；`:446-473` 在 `hmdTrack.dataFlow.collect { data -> ... val pose = data.hmdPose ... pose.position.x/y/z、pose.rotation }` 中拿到世界坐标米制位姿与旋转，并转成头部射线 `RayPose`。这正是激光派对「头部胶囊在 2 m 激光平面上闪避」所需的输入。
-- **Manifest 权限与 experimental meta-data**：`/Users/ln/Developer/Personal/wordspace-xr/docs/dev/SPATIAL_API_NOTES.md` §2.3（`:213` 起）列出精确 manifest 要求，含 `android:name="pico.spatial.use_experimental_api"` 的 meta-data（`:242-243`，Spatial SDK 6.3.4+ 实验 API 必需）。
-- **3D 渲染与变换**：`/Users/ln/Developer/Personal/gazedrop-xr/android/app/src/main/kotlin/dev/gazedrop/xr/spatial/StageMarkScene.kt:50-80` 展示 `SpatialViewContent` 中 `MeshResource.createSphere(.018f)` + `UnlitMaterial.create()` + `ModelEntity(mesh, material)`，并用 `TransformComponent` 设置 `Vector3(x,y,z)`；相机锚点用 `AnchorTarget.createCameraTarget()` 加位置偏移（`:58-62`）。
+- **头部位姿（世界系米制）**：`~/Developer/Personal/netsight-mr/android/app/src/main/kotlin/dev/netsight/mr/spatial/SpatialTrackingController.kt:340-355` 声明 `HMDTrackingProvider` 等 provider 并在 `start()` 中 `HMDTrackingProvider().also { it.start() }`；`:446-473` 在 `hmdTrack.dataFlow.collect { data -> ... val pose = data.hmdPose ... pose.position.x/y/z、pose.rotation }` 中拿到世界坐标米制位姿与旋转，并转成头部射线 `RayPose`。这正是激光派对「头部胶囊在 2 m 激光平面上闪避」所需的输入。
+- **Manifest 权限与 experimental meta-data**：`~/Developer/Personal/wordspace-xr/docs/dev/SPATIAL_API_NOTES.md` §2.3（`:213` 起）列出精确 manifest 要求，含 `android:name="pico.spatial.use_experimental_api"` 的 meta-data（`:242-243`，Spatial SDK 6.3.4+ 实验 API 必需）。
+- **3D 渲染与变换**：`~/Developer/Personal/gazedrop-xr/android/app/src/main/kotlin/dev/gazedrop/xr/spatial/StageMarkScene.kt:50-80` 展示 `SpatialViewContent` 中 `MeshResource.createSphere(.018f)` + `UnlitMaterial.create()` + `ModelEntity(mesh, material)`，并用 `TransformComponent` 设置 `Vector3(x,y,z)`；相机锚点用 `AnchorTarget.createCameraTarget()` 加位置偏移（`:58-62`）。
 
 ### 6.2 未验证缺口与工作量
 
@@ -313,9 +313,9 @@ A 不占关键路径，随时可做并产出演示/录屏；C 的倒排见 5.6�
 
 ### 9.2 规则全集（本机）
 
-- `/Users/ln/Developer/Personal/vibelab-starter/docs/VIBELAB_RULES.md`：§0 一页速览；§2.1 R1–R12 仓库硬结构；§2.3 技术栈与自动审核范围（含 `webxr_android_hybrid` 长度口径与待复核 #8）；§3.1 Android Spatial 工具链；§3.3 Node 构建禁令；§3.5 16 KB 页对齐；§7.2 审核流程与回执（待复核 #7）；§7.4 内容合规与隐私政策（待复核 #11）；§8.1 时间线与赛道（三条赛道/四种作品类型）；§8.2 准入门槛（30 分钟 soak）；§10 待复核清单 #4/#7/#8/#11。
+- `~/Developer/Personal/vibelab-starter/docs/VIBELAB_RULES.md`：§0 一页速览；§2.1 R1–R12 仓库硬结构；§2.3 技术栈与自动审核范围（含 `webxr_android_hybrid` 长度口径与待复核 #8）；§3.1 Android Spatial 工具链；§3.3 Node 构建禁令；§3.5 16 KB 页对齐；§7.2 审核流程与回执（待复核 #7）；§7.4 内容合规与隐私政策（待复核 #11）；§8.1 时间线与赛道（三条赛道/四种作品类型）；§8.2 准入门槛（30 分钟 soak）；§10 待复核清单 #4/#7/#8/#11。
 
-### 9.3 本仓代码锚点（`/Users/ln/Developer/Personal/laser-party-xr/`）
+### 9.3 本仓代码锚点（仓库根目录 `./`）
 
 - `relay/main.go:38-47`（`--lan`/`--addr`/`--base-url`/`--tls-auto` flag）、`:252-254`（`ephemeralSelfSignedCert` 覆盖 localhost 与全部 LAN IPv4）
 - `relay/ws.go:116-130`（`advertisedBase` 按请求 Host/TLS/`--base-url`；`joinURL` 拼手机 QR 地址）
@@ -328,22 +328,22 @@ A 不占关键路径，随时可做并产出演示/录屏；C 的倒排见 5.6�
 ### 9.4 团队本机先例与踩坑笔记（仓库外，只读引用）
 
 - Neon Coaster（已公开 `Boulea7/neon-coaster-xr`，2026-12-03 推送）：
-  - `/Users/ln/Developer/Personal/neon-coaster-xr/README.md:92` 与 `:235`（WebView 缺能力时跳 PICO Browser；127.0.0.1:18477 离线服务；16KB 对齐）
-  - `/Users/ln/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/MainActivity.kt:58-92`（JavascriptInterface 跳浏览器桥）、`:200-223`（`launchInPicoWebXrBrowser`）
-  - `/Users/ln/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/LocalGameHttpServer.kt`（裸 ServerSocket 静态服务；127.0.0.1 满足 W3C 安全上下文以解锁 WebXR 的类注释）
-  - `/Users/ln/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/NeonCoasterApp.kt:11-16`（服务生命周期持有）
-  - `/Users/ln/Developer/Personal/neon-coaster-xr/android/app/src/main/AndroidManifest.xml:4`（`INTERNET` 普通权限）
+  - `~/Developer/Personal/neon-coaster-xr/README.md:92` 与 `:235`（WebView 缺能力时跳 PICO Browser；127.0.0.1:18477 离线服务；16KB 对齐）
+  - `~/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/MainActivity.kt:58-92`（JavascriptInterface 跳浏览器桥）、`:200-223`（`launchInPicoWebXrBrowser`）
+  - `~/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/LocalGameHttpServer.kt`（裸 ServerSocket 静态服务；127.0.0.1 满足 W3C 安全上下文以解锁 WebXR 的类注释）
+  - `~/Developer/Personal/neon-coaster-xr/android/app/src/main/kotlin/dev/neoncoaster/xr/NeonCoasterApp.kt:11-16`（服务生命周期持有）
+  - `~/Developer/Personal/neon-coaster-xr/android/app/src/main/AndroidManifest.xml:4`（`INTERNET` 普通权限）
 - PICO Space Pro 工具/笔记仓：
-  - `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/DEVELOPER_FIELD_NOTES.md:34`（WebView 实测「页面报告支持沉浸式 VR……活动 XR 会话仍为 none」）
-  - `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` 总表 `:15`（Phantom Process Killer 默认 32 子进程上限）、§2.3 `:164`（Phantom Process Killer）、§3.6 `:340-352`（`SpatialLaunchActivity` 致 DecorView INVISIBLE / AwContents 0FPS；`SpatialVisibleWebView` 根治模板）
-  - `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/WIRELESS_AND_NETWORKING.md:210`（后台 UID `APP_BACKGROUND` 网络受限 vs 前台服务 `NONE`）、`:212`（空间关窗 `STOP APP` 杀前台服务）
+  - `~/Developer/Personal/pico-space-pro-kit/docs/DEVELOPER_FIELD_NOTES.md:34`（WebView 实测「页面报告支持沉浸式 VR……活动 XR 会话仍为 none」）
+  - `~/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` 总表 `:15`（Phantom Process Killer 默认 32 子进程上限）、§2.3 `:164`（Phantom Process Killer）、§3.6 `:340-352`（`SpatialLaunchActivity` 致 DecorView INVISIBLE / AwContents 0FPS；`SpatialVisibleWebView` 根治模板）
+  - `~/Developer/Personal/pico-space-pro-kit/docs/WIRELESS_AND_NETWORKING.md:210`（后台 UID `APP_BACKGROUND` 网络受限 vs 前台服务 `NONE`）、`:212`（空间关窗 `STOP APP` 杀前台服务）
 - GazeDrop：
-  - `/Users/ln/Developer/Personal/gazedrop-xr/android/app/src/main/kotlin/dev/gazedrop/xr/network/LocalPeerReceiverServer.kt`（纯 Kotlin 裸 ServerSocket 局域网服务先例）
-  - `/Users/ln/Developer/Personal/gazedrop-xr/android/app/src/main/kotlin/dev/gazedrop/xr/spatial/StageMarkScene.kt:50-80`（`SpatialView` + `MeshResource.createSphere` + `UnlitMaterial` + `ModelEntity` + `TransformComponent`）
+  - `~/Developer/Personal/gazedrop-xr/android/app/src/main/kotlin/dev/gazedrop/xr/network/LocalPeerReceiverServer.kt`（纯 Kotlin 裸 ServerSocket 局域网服务先例）
+  - `~/Developer/Personal/gazedrop-xr/android/app/src/main/kotlin/dev/gazedrop/xr/spatial/StageMarkScene.kt:50-80`（`SpatialView` + `MeshResource.createSphere` + `UnlitMaterial` + `ModelEntity` + `TransformComponent`）
 - NetSight MR：
-  - `/Users/ln/Developer/Personal/netsight-mr/android/app/src/main/kotlin/dev/netsight/mr/spatial/SpatialTrackingController.kt:340-355`（`HMDTrackingProvider().start()`）、`:446-473`（`dataFlow.collect` 取 `data.hmdPose.position/rotation` 世界系米制位姿）
+  - `~/Developer/Personal/netsight-mr/android/app/src/main/kotlin/dev/netsight/mr/spatial/SpatialTrackingController.kt:340-355`（`HMDTrackingProvider().start()`）、`:446-473`（`dataFlow.collect` 取 `data.hmdPose.position/rotation` 世界系米制位姿）
 - WordSpace XR：
-  - `/Users/ln/Developer/Personal/wordspace-xr/docs/dev/SPATIAL_API_NOTES.md` §2.3 `:213-275`（Manifest 权限与 `pico.spatial.use_experimental_api` meta-data）
+  - `~/Developer/Personal/wordspace-xr/docs/dev/SPATIAL_API_NOTES.md` §2.3 `:213-275`（Manifest 权限与 `pico.spatial.use_experimental_api` meta-data）
 - 交叉编译产物（本机临时文件）：`/tmp/lp-relay-arm64`（ARM64 静态 ELF，11,185,783 B，三 PT_LOAD `p_align=0x10000`，2026-12-04 复核）
 
 ---

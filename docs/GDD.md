@@ -809,7 +809,7 @@ sy = dot(p - C, v)
 
 ### 11.1 技术方案
 
-- 全部音效取自 `/Users/ln/Developer/Personal/pico-asset-library/audio`（读 `manifest.json`），实现阶段把下表选中的 **CC0-1.0** 文件复制到 `assets/audio/cues/`（web 与 phone 共用，relay 以 `/audio/` 路由），并由 manifest 生成 `docs/AUDIO_CREDITS.md`（文件名、作者来源 URL、许可）。
+- 全部音效取自 `~/Developer/Personal/pico-asset-library/audio`（读 `manifest.json`），实现阶段把下表选中的 **CC0-1.0** 文件复制到 `assets/audio/cues/`（web 与 phone 共用，relay 以 `/audio/` 路由），并由 manifest 生成 `docs/AUDIO_CREDITS.md`（文件名、作者来源 URL、许可）。
 - 运行时用 WebAudio：首次用户手势创建/恢复 `AudioContext`；三条总线 `master → sfx / ambience`，各自 GainNode 受设置控制；cue 以解码 Buffer 播放，支持 `play(cueId, {rate, gain, detune})` 变调（连击上行、慢动作降速）。
 - 手机端仅加载 UI/反应所需子集；头显端加载全部。无运行时外部网络请求。
 - 可选的 CC-BY-4.0 素材（packsmithy 采样包、Gregor Quendel 欢呼包）**默认不使用**；若使用必须在 `docs/AUDIO_CREDITS.md` 与应用「致谢」屏署名。下表默认方案全部为 CC0。
@@ -851,7 +851,7 @@ sy = dot(p - C, v)
 
 ### 12.1 拓扑、端口与部署
 
-- 单一 Go 二进制 `laser-party-relay`（stdlib + 已在离线模块缓存中的 `github.com/gorilla/websocket v1.5.3`，`GOMODCACHE=/Users/ln/go/pkg/mod` 已确认存在）。
+- 单一 Go 二进制 `laser-party-relay`（stdlib + 已在离线模块缓存中的 `github.com/gorilla/websocket v1.5.3`，`GOMODCACHE=~/go/pkg/mod` 已确认存在）。
 - 职责：静态文件服务（`web/` → `/`，`phone/` → `/phone/`，`assets/audio/` → `/audio/`）+ WebSocket 房间中继（`/ws`）。
 - 监听：**默认 `127.0.0.1:8080`**（仅本机，供开发与桌面测试）；只有显式 `--lan` 才监听 `0.0.0.0:8080` 并在启动日志打印所有局域网 IPv4 与二维码 URL。
 - 建议 CLI：
@@ -1079,9 +1079,9 @@ laser-party-xr/
 
 ### 14.2 已核对的离线依赖事实
 
-- Go：`go version go1.27.4 darwin/arm64`；`GOMODCACHE=/Users/ln/go/pkg/mod`；`github.com/gorilla/websocket@v1.5.3`（及 v1.5.1）已在缓存，`go mod tidy` 可离线完成（`GOFLAGS=-mod=mod GOPROXY=off` 兜底）。
-- three.js：`/Users/ln/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/` 含 `three.module.min.js`、`three.core.min.js`、`LICENSE-three.txt`（MIT，Copyright 2010-2025 Three.js Authors）；实现时按任务要求复制到本仓库 `web/vendor/`，不修改、不依赖原目录。任务指定 r174；若 vendored 文件实际 revision 与 r174 不同，以该 vendored 副本为准并在 README 记录实际 REVISION（实现阶段核对 `REVISION` 常量）。
-- 音频：manifest 共 218 条；本 GDD §11.2 选用的 cue 全部为 CC0-1.0，源文件存在于 `/Users/ln/Developer/Personal/pico-asset-library/audio/`。
+- Go：`go version go1.27.4 darwin/arm64`；`GOMODCACHE=~/go/pkg/mod`；`github.com/gorilla/websocket@v1.5.3`（及 v1.5.1）已在缓存，`go mod tidy` 可离线完成（`GOFLAGS=-mod=mod GOPROXY=off` 兜底）。
+- three.js：`~/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/` 含 `three.module.min.js`、`three.core.min.js`、`LICENSE-three.txt`（MIT，Copyright 2010-2025 Three.js Authors）；实现时按任务要求复制到本仓库 `web/vendor/`，不修改、不依赖原目录。任务指定 r174；若 vendored 文件实际 revision 与 r174 不同，以该 vendored 副本为准并在 README 记录实际 REVISION（实现阶段核对 `REVISION` 常量）。
+- 音频：manifest 共 218 条；本 GDD §11.2 选用的 cue 全部为 CC0-1.0，源文件存在于 `~/Developer/Personal/pico-asset-library/audio/`。
 - Node：`v26.13.1`，内置 `node --test`，测试零依赖。
 
 ### 14.3 关键实现约定
@@ -1097,7 +1097,7 @@ laser-party-xr/
 
 ### 15.1 仓库与文档
 
-- [ ] `/Users/ln/Developer/Personal/laser-party-xr` 为 git 仓库，默认分支 `main`，含 `.gitignore`；本 GDD 已提交（`docs: game design for Laser Party`）。
+- [ ] 本仓库（`laser-party-xr`）为 git 仓库，默认分支 `main`，含 `.gitignore`；本 GDD 已提交（`docs: game design for Laser Party`）。
 - [ ] `LICENSE`（MIT）存在；`web/vendor/LICENSE-three.txt` 与音频 `CREDITS.md` 齐备；README 含启动步骤。
 - [ ] GDD 覆盖：完整流程、≥12 图案（实际 16）含参数、三档难度、计分连击、操作员冷却与平衡、命中规则（头胶囊/手球/宽限）、舒适规则、双端屏幕与全量中英字符串、音频 cue、协议表、安全、验收清单。
 
@@ -1185,6 +1185,6 @@ laser-party-xr/
 
 ## 附录 B：参考资产
 
-- three.js r17x（vendored 副本来源，MIT）：`/Users/ln/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/`
-- CC0 音频清单：`/Users/ln/Developer/Personal/pico-asset-library/audio/manifest.json`（本 GDD §11.2 引用文件均为 CC0-1.0）
-- Go 离线模块缓存：`/Users/ln/go/pkg/mod/github.com/gorilla/websocket@v1.5.3`
+- three.js r17x（vendored 副本来源，MIT）：`~/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/`
+- CC0 音频清单：`~/Developer/Personal/pico-asset-library/audio/manifest.json`（本 GDD §11.2 引用文件均为 CC0-1.0）
+- Go 离线模块缓存：`~/go/pkg/mod/github.com/gorilla/websocket@v1.5.3`
