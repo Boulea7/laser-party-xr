@@ -26,6 +26,8 @@ jobs:
         with:
           go-version-file: relay/go.mod
           cache: false
-      - name: Test the local relay
+      - name: Vet and race-test the local relay
         working-directory: relay
-        run: go test ./...
+        run: |
+          go vet ./...
+          go test -race ./...
